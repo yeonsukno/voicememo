@@ -21,6 +21,28 @@ final class CalendarHelper {
     private CalendarHelper() {}
 
     static void register(final Activity a, final String title, final String body) {
+        String all = (title == null ? "" : title) + "\n" + (body == null ? "" : body);
+        final DateParser.Result r = DateParser.parse(all, Calendar.getInstance());
+        if (r == null) {
+            pickManually(a, title, body);
+            return;
+        }
+        String when = new java.text.SimpleDateFormat(r.hasTime ? "yyyy년 M월 d일 (E) a h:mm" : "yyyy년 M월 d일 (E)",
+                java.util.Locale.KOREA).format(r.cal.getTime()) + (r.hasTime ? "" : "  · 종일");
+        new AlertDialog.Builder(a, DIALOG)
+                .setTitle("📅 일정 시간을 찾았어요")
+                .setMessage("메모의 \"" + r.matched() + "\" 을(를) 인식했어요.\n\n" + when + "\n\n이 시간으로 등록할까요?")
+                .setPositiveButton("등록", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { open(a, r.cal, !r.hasTime, title, body); }
+                })
+                .setNeutralButton("직접 선택", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { pickManually(a, title, body); }
+                })
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private static void pickManually(final Activity a, final String title, final String body) {
         final Calendar c = Calendar.getInstance();
         c.add(Calendar.HOUR_OF_DAY, 1);
         c.set(Calendar.MINUTE, 0);
