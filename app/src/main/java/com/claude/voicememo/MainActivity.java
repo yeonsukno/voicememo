@@ -177,7 +177,9 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         items.clear();
         items.addAll(db.list(search.getText().toString().trim()));
         adapter.notifyDataSetChanged();
-        countTv.setText("메모 " + items.size() + "개");
+        String ver = "";
+        try { ver = "  ·  v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        countTv.setText("메모 " + items.size() + "개" + ver);
     }
 
     private void updateBanner() {
