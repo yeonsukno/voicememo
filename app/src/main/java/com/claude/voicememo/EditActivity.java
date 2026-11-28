@@ -31,6 +31,10 @@ import java.util.List;
 public class EditActivity extends Activity implements RecorderService.Listener {
     private static final int REQ_SPEECH = 1;
     private static final int REQ_PERM = 2;
+    private static final int REQ_PERM_STT = 3;
+    private DB.Rec pendingStt;
+    private Transcriber transcriber;
+    private AlertDialog sttDialog;
 
     private DB db;
     private long memoId;
@@ -78,7 +82,10 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         dateTv.setText(UI.date(m.created));
 
         boolean auto = saved == null && getIntent().getBooleanExtra("autoRecord", false);
-        if (auto) {
+        if (saved == null && getIntent().getBooleanExtra("autoTranscribe", false)) {
+            final List<DB.Rec> rs = db.recs(memoId);
+            if (!rs.isEmpty()) h.post(new Runnable() { public void run() { transcribe(rs.get(rs.size() - 1)); } });
+        } else if (auto) {
             h.post(new Runnable() { public void run() { toggleRecord(); } });
         } else if (isNew && saved == null) {
             bodyEt.requestFocus();
@@ -273,6 +280,12 @@ public class EditActivity extends Activity implements RecorderService.Listener {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req == REQ_PERM_STT) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && pendingStt != null) transcribe(pendingStt);
+            else Toast.makeText(this, "음성인식에는 마이크 권한이 필요합니다.", Toast.LENGTH_LONG).show();
+            pendingStt = null;
+            return;
+        }
         if (req != REQ_PERM) return;
         for (int i = 0; i < perms.length; i++) {
             if (Manifest.permission.RECORD_AUDIO.equals(perms[i])) {
@@ -345,9 +358,15 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         info.addView(sub);
         row.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
 
+        TextView stt = UI.flatButton(this, "글로 변환", UI.PRIMARY);
+        stt.setTextSize(13);
+        row.addView(stt);
         TextView del = UI.flatButton(this, "삭제", UI.SUB);
         del.setTextSize(13);
         row.addView(del);
+        stt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { transcribe(r); }
+        });
         card.addView(row);
 
         final SeekBar seek = new SeekBar(this);
@@ -448,6 +467,86 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         playingSeek = null;
         playingTime = null;
         playingId = -1;
+    }
+
+    // ---------- recording file -> text ----------
+
+    private void transcribe(final DB.Rec r) {
+        if (RecorderService.running) {
+            Toast.makeText(this, "녹음 중에는 변환할 수 없어요.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!Transcriber.supported(this)) {
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle("변환할 수 없어요")
+                    .setMessage(Build.VERSION.SDK_INT < 33
+                            ? "녹음 파일을 글로 바꾸는 기능은 안드로이드 13 이상에서 사용할 수 있어요."
+                            : "이 폰에서 내장(온디바이스) 음성인식을 사용할 수 없어요.\n\nGoogle 앱과 'Android System Intelligence' / 'Speech Services by Google'을 최신으로 업데이트한 뒤 다시 시도해 주세요.")
+                    .setPositiveButton("확인", null).show();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingStt = r;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERM_STT);
+            return;
+        }
+        stopPlayback();
+        save();
+        final TextView tv = UI.text(this, "녹음 파일을 읽는 중…", 15, UI.TEXT, false);
+        tv.setPadding(UI.dp(this, 24), UI.dp(this, 12), UI.dp(this, 24), UI.dp(this, 8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(tv);
+        transcriber = new Transcriber(this);
+        sttDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("📞 글로 변환 중 (" + UI.dur(r.duration) + ")")
+                .setView(sv)
+                .setCancelable(false)
+                .setNegativeButton("취소", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        if (transcriber != null) transcriber.cancel();
+                        transcriber = null;
+                    }
+                }).show();
+        transcriber.start(r.path, new Transcriber.Callback() {
+            public void onProgress(String text) {
+                tv.setText(text);
+            }
+
+            public void onDone(String text) {
+                closeSttDialog();
+                if (text.isEmpty()) {
+                    Toast.makeText(EditActivity.this, "인식된 말이 없습니다.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                String cur = bodyEt.getText().toString();
+                String add = "[녹음 내용 · " + UI.date(r.created) + "]\n" + text;
+                bodyEt.setText(cur.trim().isEmpty() ? add : cur.replaceAll("\\s+$", "") + "\n\n" + add);
+                save();
+                Toast.makeText(EditActivity.this, "변환한 글을 메모에 추가했어요.", Toast.LENGTH_SHORT).show();
+            }
+
+            public void onError(String message) {
+                closeSttDialog();
+                new AlertDialog.Builder(EditActivity.this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle("변환 실패").setMessage(message).setPositiveButton("확인", null).show();
+            }
+        });
+        tv.setText("음성을 글로 바꾸는 중…\n녹음 길이만큼 걸릴 수 있어요. 화면을 켜 둔 채 기다려 주세요.");
+    }
+
+    private void closeSttDialog() {
+        transcriber = null;
+        if (sttDialog != null && sttDialog.isShowing()) {
+            try { sttDialog.dismiss(); } catch (Exception ignored) {}
+        }
+        sttDialog = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (transcriber != null) transcriber.cancel();
+        closeSttDialog();
+        super.onDestroy();
     }
 
     // ---------- speech to text ----------

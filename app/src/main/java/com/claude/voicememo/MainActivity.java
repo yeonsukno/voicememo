@@ -50,13 +50,24 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(UI.BG);
 
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setOrientation(LinearLayout.HORIZONTAL);
+        headRow.setGravity(Gravity.CENTER_VERTICAL);
+        headRow.setPadding(UI.dp(this, 20), UI.dp(this, 20), UI.dp(this, 14), UI.dp(this, 8));
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(UI.dp(this, 20), UI.dp(this, 20), UI.dp(this, 20), UI.dp(this, 8));
         header.addView(UI.text(this, "음성 메모", 28, UI.TEXT, true));
         countTv = UI.text(this, "", 13, UI.SUB, false);
         header.addView(countTv);
-        root.addView(header);
+        headRow.addView(header, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView callBtn = UI.text(this, "📞 통화 녹음", 14, UI.PRIMARY, true);
+        callBtn.setBackground(UI.ripple(this, UI.PRIMARY_LIGHT, 12));
+        callBtn.setPadding(UI.dp(this, 12), UI.dp(this, 9), UI.dp(this, 12), UI.dp(this, 9));
+        headRow.addView(callBtn);
+        root.addView(headRow);
+        callBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { pickCallRecording(); }
+        });
 
         search = new EditText(this);
         search.setHint("🔍  메모 검색");
@@ -147,6 +158,98 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         });
 
         setContentView(root);
+    }
+
+    private static final int REQ_PICK_AUDIO = 10;
+
+    private void pickCallRecording() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            // 삼성 통화 녹음 기본 위치(Recordings/Call)에서 열리도록 힌트
+            i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                    android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ARecordings%2FCall"));
+        }
+        try {
+            startActivityForResult(i, REQ_PICK_AUDIO);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "파일 선택기를 열 수 없습니다.", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_PICK_AUDIO || res != RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri uri = data.getData();
+        final android.widget.Toast t = android.widget.Toast.makeText(this, "통화 녹음을 가져오는 중…", android.widget.Toast.LENGTH_SHORT);
+        t.show();
+        new Thread(new Runnable() {
+            public void run() {
+                final long memo = importAudio(uri);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (memo < 0) {
+                            android.widget.Toast.makeText(MainActivity.this, "파일을 가져올 수 없습니다.", android.widget.Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        Intent i = new Intent(MainActivity.this, EditActivity.class);
+                        i.putExtra("memo", memo);
+                        i.putExtra("autoTranscribe", true);
+                        startActivity(i);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 고른 오디오를 앱 저장소로 복사하고 새 메모에 첨부한다. 실패 시 -1. */
+    private long importAudio(android.net.Uri uri) {
+        String name = "통화 녹음";
+        android.database.Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        String ext = ".m4a";
+        int dot = name.lastIndexOf('.');
+        if (dot > 0 && name.length() - dot <= 5) {
+            ext = name.substring(dot).toLowerCase(java.util.Locale.US);
+            name = name.substring(0, dot);
+        }
+        java.io.File dir = new java.io.File(getFilesDir(), "recordings");
+        dir.mkdirs();
+        java.io.File out = new java.io.File(dir, "call_" + System.currentTimeMillis() + ext);
+        try {
+            java.io.InputStream in = getContentResolver().openInputStream(uri);
+            java.io.OutputStream os = new java.io.FileOutputStream(out);
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            os.close();
+            in.close();
+        } catch (Exception e) {
+            out.delete();
+            return -1;
+        }
+        long dur = 0;
+        android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+        try {
+            mr.setDataSource(out.getAbsolutePath());
+            String d = mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (d != null) dur = Long.parseLong(d);
+        } catch (Exception ignored) {
+        } finally {
+            try { mr.release(); } catch (Exception ignored) {}
+        }
+        long memo = db.createMemo();
+        db.updateMemo(memo, "📞 " + name, "");
+        db.addRec(memo, out.getAbsolutePath(), dur);
+        return memo;
     }
 
     private void openMemo(long id, boolean autoRecord) {
