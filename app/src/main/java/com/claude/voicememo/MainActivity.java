@@ -111,7 +111,14 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         });
         list.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
             public boolean onItemLongClick(AdapterView<?> p, View v, int pos, long id) {
-                confirmDelete(items.get(pos));
+                final DB.Memo m = items.get(pos);
+                new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setItems(new String[]{"📅 달력에 등록", "🗑 삭제"}, new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                if (w == 0) CalendarHelper.register(MainActivity.this, m.title, m.body);
+                                else confirmDelete(m);
+                            }
+                        }).show();
                 return true;
             }
         });
@@ -234,8 +241,15 @@ public class MainActivity extends Activity implements RecorderService.Listener {
                 hd.rec = UI.text(MainActivity.this, "", 12, UI.PRIMARY, true);
                 hd.rec.setBackground(UI.shape(MainActivity.this, UI.PRIMARY_LIGHT, 8));
                 hd.rec.setPadding(UI.dp(MainActivity.this, 8), UI.dp(MainActivity.this, 2), UI.dp(MainActivity.this, 8), UI.dp(MainActivity.this, 2));
+                meta.setGravity(Gravity.CENTER_VERTICAL);
                 meta.addView(hd.date, new LinearLayout.LayoutParams(0, -2, 1f));
                 meta.addView(hd.rec);
+                hd.cal = UI.text(MainActivity.this, "📅 달력", 12, UI.PRIMARY, true);
+                hd.cal.setBackground(UI.ripple(MainActivity.this, UI.PRIMARY_LIGHT, 8));
+                hd.cal.setPadding(UI.dp(MainActivity.this, 10), UI.dp(MainActivity.this, 5), UI.dp(MainActivity.this, 10), UI.dp(MainActivity.this, 5));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+                clp.setMargins(UI.dp(MainActivity.this, 8), 0, 0, 0);
+                meta.addView(hd.cal, clp);
                 card.addView(hd.title);
                 card.addView(hd.body);
                 card.addView(meta);
@@ -245,7 +259,10 @@ public class MainActivity extends Activity implements RecorderService.Listener {
             } else {
                 hd = (Holder) cv.getTag();
             }
-            DB.Memo m = items.get(pos);
+            final DB.Memo m = items.get(pos);
+            hd.cal.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { CalendarHelper.register(MainActivity.this, m.title, m.body); }
+            });
             String title = m.title.trim();
             String body = m.body.trim();
             if (title.isEmpty()) {
@@ -273,6 +290,6 @@ public class MainActivity extends Activity implements RecorderService.Listener {
     }
 
     private static final class Holder {
-        TextView title, body, date, rec;
+        TextView title, body, date, rec, cal;
     }
 }

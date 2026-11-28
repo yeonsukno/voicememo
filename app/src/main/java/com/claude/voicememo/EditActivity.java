@@ -494,68 +494,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
 
     private void pickCalendarDate() {
         save();
-        final java.util.Calendar c = java.util.Calendar.getInstance();
-        c.add(java.util.Calendar.HOUR_OF_DAY, 1);
-        c.set(java.util.Calendar.MINUTE, 0);
-        c.set(java.util.Calendar.SECOND, 0);
-        c.set(java.util.Calendar.MILLISECOND, 0);
-        android.app.DatePickerDialog dp = new android.app.DatePickerDialog(this,
-                android.R.style.Theme_DeviceDefault_Light_Dialog_Alert,
-                new android.app.DatePickerDialog.OnDateSetListener() {
-                    public void onDateSet(android.widget.DatePicker v, int y, int m, int d) {
-                        c.set(y, m, d);
-                        pickCalendarTime(c);
-                    }
-                }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH));
-        dp.setTitle("일정 날짜 선택");
-        dp.show();
-    }
-
-    private void pickCalendarTime(final java.util.Calendar c) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle("시간 설정")
-                .setItems(new String[]{"시간 지정", "종일 일정"}, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        if (which == 1) {
-                            addToCalendar(c, true);
-                            return;
-                        }
-                        android.app.TimePickerDialog tp = new android.app.TimePickerDialog(EditActivity.this,
-                                android.R.style.Theme_DeviceDefault_Light_Dialog_Alert,
-                                new android.app.TimePickerDialog.OnTimeSetListener() {
-                                    public void onTimeSet(android.widget.TimePicker v, int hh, int mm) {
-                                        c.set(java.util.Calendar.HOUR_OF_DAY, hh);
-                                        c.set(java.util.Calendar.MINUTE, mm);
-                                        addToCalendar(c, false);
-                                    }
-                                }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), false);
-                        tp.show();
-                    }
-                }).show();
-    }
-
-    private void addToCalendar(java.util.Calendar c, boolean allDay) {
-        String t = titleEt.getText().toString().trim();
-        String b = bodyEt.getText().toString().trim();
-        if (t.isEmpty()) {
-            int nl = b.indexOf('\n');
-            t = b.isEmpty() ? "메모 일정" : (nl > 0 ? b.substring(0, nl) : b);
-            if (t.length() > 50) t = t.substring(0, 50);
-        }
-        long begin = c.getTimeInMillis();
-        Intent i = new Intent(Intent.ACTION_INSERT);
-        i.setData(android.provider.CalendarContract.Events.CONTENT_URI);
-        i.putExtra(android.provider.CalendarContract.Events.TITLE, t);
-        i.putExtra(android.provider.CalendarContract.Events.DESCRIPTION, b);
-        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, allDay);
-        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin);
-        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,
-                allDay ? begin + 24L * 3600 * 1000 : begin + 3600L * 1000);
-        try {
-            startActivity(i);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "캘린더 앱을 찾을 수 없습니다.", Toast.LENGTH_LONG).show();
-        }
+        CalendarHelper.register(this, titleEt.getText().toString(), bodyEt.getText().toString());
     }
 
     // ---------- share / delete ----------
