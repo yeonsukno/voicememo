@@ -1,0 +1,278 @@
+package com.claude.voicememo;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class MainActivity extends Activity implements RecorderService.Listener {
+    private DB db;
+    private EditText search;
+    private TextView countTv, emptyTv, banner;
+    private final List<DB.Memo> items = new ArrayList<DB.Memo>();
+    private MemoAdapter adapter;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            updateBanner();
+            h.postDelayed(this, 500);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        db = DB.get(this);
+        UI.styleWindow(this);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(UI.BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(UI.dp(this, 20), UI.dp(this, 20), UI.dp(this, 20), UI.dp(this, 8));
+        header.addView(UI.text(this, "음성 메모", 28, UI.TEXT, true));
+        countTv = UI.text(this, "", 13, UI.SUB, false);
+        header.addView(countTv);
+        root.addView(header);
+
+        search = new EditText(this);
+        search.setHint("🔍  메모 검색");
+        search.setHintTextColor(UI.HINT);
+        search.setTextColor(UI.TEXT);
+        search.setTextSize(15);
+        search.setSingleLine(true);
+        search.setBackground(UI.shape(this, 0xFFE9EBF1, 12));
+        search.setPadding(UI.dp(this, 14), UI.dp(this, 10), UI.dp(this, 14), UI.dp(this, 10));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.setMargins(UI.dp(this, 16), UI.dp(this, 4), UI.dp(this, 16), UI.dp(this, 8));
+        root.addView(search, slp);
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int c, int d) {}
+            public void onTextChanged(CharSequence s, int a, int c, int d) {}
+            public void afterTextChanged(Editable e) { reload(); }
+        });
+
+        banner = UI.text(this, "", 14, 0xFFFFFFFF, true);
+        banner.setBackground(UI.ripple(this, UI.RED, 12));
+        banner.setPadding(UI.dp(this, 16), UI.dp(this, 12), UI.dp(this, 16), UI.dp(this, 12));
+        banner.setVisibility(View.GONE);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.setMargins(UI.dp(this, 16), 0, UI.dp(this, 16), UI.dp(this, 8));
+        root.addView(banner, blp);
+        banner.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (RecorderService.running) openMemo(RecorderService.memoId, false);
+            }
+        });
+
+        FrameLayout frame = new FrameLayout(this);
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setDividerHeight(0);
+        list.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        list.setClipToPadding(false);
+        list.setPadding(UI.dp(this, 12), 0, UI.dp(this, 12), UI.dp(this, 12));
+        adapter = new MemoAdapter();
+        list.setAdapter(adapter);
+        frame.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        emptyTv = UI.text(this, "아직 메모가 없어요.\n\n✎ 새 메모로 글을 쓰거나\n🎙 바로 녹음으로 음성을 남겨보세요.", 15, UI.SUB, false);
+        emptyTv.setGravity(Gravity.CENTER);
+        frame.addView(emptyTv, new FrameLayout.LayoutParams(-1, -1));
+        list.setEmptyView(emptyTv);
+        root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
+                openMemo(items.get(pos).id, false);
+            }
+        });
+        list.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            public boolean onItemLongClick(AdapterView<?> p, View v, int pos, long id) {
+                confirmDelete(items.get(pos));
+                return true;
+            }
+        });
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(0xFFFFFFFF);
+        bar.setPadding(UI.dp(this, 12), UI.dp(this, 10), UI.dp(this, 12), UI.dp(this, 10));
+        TextView newBtn = UI.button(this, "✎  새 메모", UI.PRIMARY, 0xFFFFFFFF);
+        TextView recBtn = UI.button(this, "🎙  바로 녹음", UI.RED, 0xFFFFFFFF);
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, -2, 1f);
+        l1.setMargins(0, 0, UI.dp(this, 6), 0);
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, -2, 1f);
+        l2.setMargins(UI.dp(this, 6), 0, 0, 0);
+        bar.addView(newBtn, l1);
+        bar.addView(recBtn, l2);
+        root.addView(bar);
+        newBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { openMemo(-1, false); }
+        });
+        recBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (RecorderService.running) openMemo(RecorderService.memoId, false);
+                else openMemo(-1, true);
+            }
+        });
+
+        setContentView(root);
+    }
+
+    private void openMemo(long id, boolean autoRecord) {
+        Intent i = new Intent(this, EditActivity.class);
+        i.putExtra("memo", id);
+        i.putExtra("autoRecord", autoRecord);
+        startActivity(i);
+    }
+
+    private void confirmDelete(final DB.Memo m) {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("메모 삭제")
+                .setMessage("이 메모와 녹음 파일을 삭제할까요?")
+                .setNegativeButton("취소", null)
+                .setPositiveButton("삭제", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        if (RecorderService.running && RecorderService.memoId == m.id) {
+                            RecorderService.discardNext = true;
+                            RecorderService.stop(MainActivity.this);
+                        }
+                        db.deleteMemo(m.id);
+                        reload();
+                    }
+                }).show();
+    }
+
+    private void reload() {
+        items.clear();
+        items.addAll(db.list(search.getText().toString().trim()));
+        adapter.notifyDataSetChanged();
+        countTv.setText("메모 " + items.size() + "개");
+    }
+
+    private void updateBanner() {
+        if (RecorderService.running) {
+            banner.setVisibility(View.VISIBLE);
+            banner.setText("● 녹음 중  " + UI.dur(SystemClock.elapsedRealtime() - RecorderService.startElapsed) + "   ·  탭하여 이동");
+        } else {
+            banner.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onRecordingChanged() {
+        reload();
+        updateBanner();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        RecorderService.listener = this;
+        reload();
+        h.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (RecorderService.listener == this) RecorderService.listener = null;
+        h.removeCallbacks(tick);
+    }
+
+    private final class MemoAdapter extends BaseAdapter {
+        public int getCount() { return items.size(); }
+        public Object getItem(int p) { return items.get(p); }
+        public long getItemId(int p) { return items.get(p).id; }
+
+        public View getView(int pos, View cv, ViewGroup parent) {
+            Holder hd;
+            if (cv == null) {
+                FrameLayout wrap = new FrameLayout(MainActivity.this);
+                wrap.setPadding(UI.dp(MainActivity.this, 4), UI.dp(MainActivity.this, 5), UI.dp(MainActivity.this, 4), UI.dp(MainActivity.this, 5));
+                LinearLayout card = new LinearLayout(MainActivity.this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackground(UI.shape(MainActivity.this, UI.CARD, 16));
+                card.setElevation(UI.dp(MainActivity.this, 1));
+                int p = UI.dp(MainActivity.this, 16);
+                card.setPadding(p, UI.dp(MainActivity.this, 14), p, UI.dp(MainActivity.this, 14));
+                hd = new Holder();
+                hd.title = UI.text(MainActivity.this, "", 17, UI.TEXT, true);
+                hd.title.setSingleLine(true);
+                hd.title.setEllipsize(TextUtils.TruncateAt.END);
+                hd.body = UI.text(MainActivity.this, "", 14, UI.SUB, false);
+                hd.body.setMaxLines(2);
+                hd.body.setEllipsize(TextUtils.TruncateAt.END);
+                hd.body.setPadding(0, UI.dp(MainActivity.this, 4), 0, 0);
+                LinearLayout meta = new LinearLayout(MainActivity.this);
+                meta.setOrientation(LinearLayout.HORIZONTAL);
+                meta.setPadding(0, UI.dp(MainActivity.this, 8), 0, 0);
+                hd.date = UI.text(MainActivity.this, "", 12, UI.HINT, false);
+                hd.rec = UI.text(MainActivity.this, "", 12, UI.PRIMARY, true);
+                hd.rec.setBackground(UI.shape(MainActivity.this, UI.PRIMARY_LIGHT, 8));
+                hd.rec.setPadding(UI.dp(MainActivity.this, 8), UI.dp(MainActivity.this, 2), UI.dp(MainActivity.this, 8), UI.dp(MainActivity.this, 2));
+                meta.addView(hd.date, new LinearLayout.LayoutParams(0, -2, 1f));
+                meta.addView(hd.rec);
+                card.addView(hd.title);
+                card.addView(hd.body);
+                card.addView(meta);
+                wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
+                wrap.setTag(hd);
+                cv = wrap;
+            } else {
+                hd = (Holder) cv.getTag();
+            }
+            DB.Memo m = items.get(pos);
+            String title = m.title.trim();
+            String body = m.body.trim();
+            if (title.isEmpty()) {
+                if (!body.isEmpty()) {
+                    int nl = body.indexOf('\n');
+                    title = nl > 0 ? body.substring(0, nl) : body;
+                } else if (m.recCount > 0) {
+                    title = "음성 메모";
+                } else {
+                    title = "제목 없음";
+                }
+            }
+            hd.title.setText(title);
+            hd.body.setText(body);
+            hd.body.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
+            hd.date.setText(UI.date(m.updated));
+            if (m.recCount > 0) {
+                hd.rec.setVisibility(View.VISIBLE);
+                hd.rec.setText("🎙 " + m.recCount);
+            } else {
+                hd.rec.setVisibility(View.GONE);
+            }
+            return cv;
+        }
+    }
+
+    private static final class Holder {
+        TextView title, body, date, rec;
+    }
+}
