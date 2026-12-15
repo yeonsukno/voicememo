@@ -17,6 +17,7 @@ final class DB extends SQLiteOpenHelper {
         String body = "";
         long created, updated;
         int recCount, photoCount;
+        String firstPhoto;
     }
 
     static final class Photo {
@@ -108,7 +109,8 @@ final class DB extends SQLiteOpenHelper {
         String like = "%" + q + "%";
         Cursor c = getReadableDatabase().rawQuery(
                 "SELECT m._id,m.title,m.body,m.created,m.updated,(SELECT COUNT(*) FROM recs r WHERE r.memo_id=m._id)," +
-                        "(SELECT COUNT(*) FROM photos p WHERE p.memo_id=m._id) " +
+                        "(SELECT COUNT(*) FROM photos p WHERE p.memo_id=m._id)," +
+                        "(SELECT p2.path FROM photos p2 WHERE p2.memo_id=m._id ORDER BY p2.created ASC LIMIT 1) " +
                         "FROM memos m WHERE m.title LIKE ? OR m.body LIKE ? ORDER BY m.updated DESC",
                 new String[]{like, like});
         List<Memo> out = new ArrayList<Memo>();
@@ -122,6 +124,7 @@ final class DB extends SQLiteOpenHelper {
                 m.updated = c.getLong(4);
                 m.recCount = c.getInt(5);
                 m.photoCount = c.getInt(6);
+                m.firstPhoto = c.isNull(7) ? null : c.getString(7);
                 out.add(m);
             }
         } finally {

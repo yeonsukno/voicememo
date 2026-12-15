@@ -28,6 +28,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: 음성 메모 v1.0 (빌드 ${{ github.run_number }})
+          name: 모두메모 v1.0 (빌드 ${{ github.run_number }})
           body: 휴대폰에서 아래 VoiceMemo.apk를 눌러 다운로드 후 설치하세요.
           files: app/build/outputs/apk/debug/VoiceMemo.apk

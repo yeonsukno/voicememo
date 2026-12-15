@@ -2,6 +2,9 @@ package com.claude.voicememo;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.util.LruCache;
+import android.widget.ImageView;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
@@ -56,7 +59,7 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         headRow.setPadding(UI.dp(this, 20), UI.dp(this, 20), UI.dp(this, 14), UI.dp(this, 8));
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.addView(UI.text(this, "음성 메모", 28, UI.TEXT, true));
+        header.addView(UI.text(this, "모두메모", 28, UI.TEXT, true));
         countTv = UI.text(this, "", 13, UI.SUB, false);
         header.addView(countTv);
         headRow.addView(header, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -339,7 +342,10 @@ public class MainActivity extends Activity implements RecorderService.Listener {
                 FrameLayout wrap = new FrameLayout(MainActivity.this);
                 wrap.setPadding(UI.dp(MainActivity.this, 4), UI.dp(MainActivity.this, 5), UI.dp(MainActivity.this, 4), UI.dp(MainActivity.this, 5));
                 LinearLayout card = new LinearLayout(MainActivity.this);
-                card.setOrientation(LinearLayout.VERTICAL);
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout col = new LinearLayout(MainActivity.this);
+                col.setOrientation(LinearLayout.VERTICAL);
                 card.setBackground(UI.shape(MainActivity.this, UI.CARD, 16));
                 card.setElevation(UI.dp(MainActivity.this, 1));
                 int p = UI.dp(MainActivity.this, 16);
@@ -368,9 +374,18 @@ public class MainActivity extends Activity implements RecorderService.Listener {
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
                 clp.setMargins(UI.dp(MainActivity.this, 8), 0, 0, 0);
                 meta.addView(hd.cal, clp);
-                card.addView(hd.title);
-                card.addView(hd.body);
-                card.addView(meta);
+                col.addView(hd.title);
+                col.addView(hd.body);
+                col.addView(meta);
+                card.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+                hd.thumb = new ImageView(MainActivity.this);
+                hd.thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                hd.thumb.setBackground(UI.shape(MainActivity.this, 0xFFE5E7EB, 12));
+                hd.thumb.setClipToOutline(true);
+                int ts = UI.dp(MainActivity.this, 72);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ts, ts);
+                tlp.setMargins(UI.dp(MainActivity.this, 12), 0, 0, 0);
+                card.addView(hd.thumb, tlp);
                 wrap.addView(card, new FrameLayout.LayoutParams(-1, -2));
                 wrap.setTag(hd);
                 cv = wrap;
@@ -399,6 +414,14 @@ public class MainActivity extends Activity implements RecorderService.Listener {
             hd.body.setText(body);
             hd.body.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
             hd.date.setText(UI.date(m.updated));
+            Bitmap tb = m.firstPhoto == null ? null : thumb(m.firstPhoto);
+            if (tb != null) {
+                hd.thumb.setImageBitmap(tb);
+                hd.thumb.setVisibility(View.VISIBLE);
+            } else {
+                hd.thumb.setImageDrawable(null);
+                hd.thumb.setVisibility(View.GONE);
+            }
             if (m.recCount > 0 || m.photoCount > 0) {
                 hd.rec.setVisibility(View.VISIBLE);
                 String badge = m.recCount > 0 ? "🎙 " + m.recCount : "";
@@ -413,5 +436,20 @@ public class MainActivity extends Activity implements RecorderService.Listener {
 
     private static final class Holder {
         TextView title, body, date, rec, cal;
+        ImageView thumb;
+    }
+
+    private final LruCache<String, Bitmap> thumbs = new LruCache<String, Bitmap>(4 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+    };
+
+    private Bitmap thumb(String path) {
+        Bitmap b = thumbs.get(path);
+        if (b == null) {
+            b = PhotoHelper.load(path, UI.dp(this, 72) * 2);
+            if (b != null) thumbs.put(path, b);
+        }
+        return b;
     }
 }

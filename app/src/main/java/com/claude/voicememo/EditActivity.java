@@ -163,6 +163,16 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         dateTv = UI.text(this, "", 12, UI.HINT, false);
         content.addView(dateTv);
 
+        photoHeader = UI.text(this, "", 14, UI.SUB, true);
+        photoHeader.setPadding(0, UI.dp(this, 12), 0, UI.dp(this, 8));
+        content.addView(photoHeader);
+        photoScroll = new HorizontalScrollView(this);
+        photoScroll.setHorizontalScrollBarEnabled(false);
+        photoList = new LinearLayout(this);
+        photoList.setOrientation(LinearLayout.HORIZONTAL);
+        photoScroll.addView(photoList);
+        content.addView(photoScroll);
+
         bodyEt = new EditText(this);
         bodyEt.setHint("내용을 입력하거나 아래 🎤 받아쓰기로 말하거나, 📷 사진으로 글자를 넣어보세요.");
         bodyEt.setHintTextColor(UI.HINT);
@@ -176,16 +186,6 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         bodyEt.setMinHeight(UI.dp(this, 180));
         bodyEt.setPadding(0, UI.dp(this, 14), 0, UI.dp(this, 14));
         content.addView(bodyEt, new LinearLayout.LayoutParams(-1, -2));
-
-        photoHeader = UI.text(this, "", 14, UI.SUB, true);
-        photoHeader.setPadding(0, UI.dp(this, 12), 0, UI.dp(this, 8));
-        content.addView(photoHeader);
-        photoScroll = new HorizontalScrollView(this);
-        photoScroll.setHorizontalScrollBarEnabled(false);
-        photoList = new LinearLayout(this);
-        photoList.setOrientation(LinearLayout.HORIZONTAL);
-        photoScroll.addView(photoList);
-        content.addView(photoScroll);
 
         recHeader = UI.text(this, "", 14, UI.SUB, true);
         recHeader.setPadding(0, UI.dp(this, 12), 0, UI.dp(this, 8));
@@ -768,7 +768,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         photoHeader.setVisibility(View.VISIBLE);
         photoScroll.setVisibility(View.VISIBLE);
         photoHeader.setText("사진 " + ps.size() + "장  ·  눌러서 크게 보기 / 글자 추출");
-        int sz = UI.dp(this, 96);
+        int sz = UI.dp(this, 150);
         for (final DB.Photo p : ps) {
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);

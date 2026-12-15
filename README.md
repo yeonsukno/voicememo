@@ -1,4 +1,4 @@
-# 음성 메모 (Android)
+# 모두메모 (Android)
 
 ## APK 만들기
 1. Android Studio에서 File > Open → 이 VoiceMemo 폴더 선택 (Gradle 동기화 자동 진행)
