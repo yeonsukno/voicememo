@@ -99,6 +99,8 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         if (saved == null && getIntent().getBooleanExtra("autoTranscribe", false)) {
             final List<DB.Rec> rs = db.recs(memoId);
             if (!rs.isEmpty()) h.post(new Runnable() { public void run() { transcribe(rs.get(rs.size() - 1)); } });
+        } else if (saved == null && getIntent().getBooleanExtra("autoPhoto", false)) {
+            h.post(new Runnable() { public void run() { choosePhotoSource(); } });
         } else if (auto) {
             h.post(new Runnable() { public void run() { toggleRecord(); } });
         } else if (isNew && saved == null) {
@@ -633,6 +635,11 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     // ---------- photos ----------
 
     private void choosePhotoSource() {
+        // 녹음과 사진은 따로: 이 메모에서 녹음 중이면 녹음을 먼저 끝내고 저장한다.
+        if (RecorderService.running && RecorderService.memoId == memoId) {
+            RecorderService.stop(this);
+            Toast.makeText(this, "녹음을 끝내고 저장했어요.", Toast.LENGTH_SHORT).show();
+        }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("사진으로 입력")
                 .setItems(new String[]{"📷  카메라로 촬영", "🖼  갤러리에서 선택"}, new DialogInterface.OnClickListener() {

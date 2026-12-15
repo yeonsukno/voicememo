@@ -109,7 +109,7 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         adapter = new MemoAdapter();
         list.setAdapter(adapter);
         frame.addView(list, new FrameLayout.LayoutParams(-1, -1));
-        emptyTv = UI.text(this, "아직 메모가 없어요.\n\n✎ 새 메모로 글을 쓰거나\n🎙 바로 녹음으로 음성을 남겨보세요.", 15, UI.SUB, false);
+        emptyTv = UI.text(this, "아직 메모가 없어요.\n\n✎ 새 메모로 글을 쓰거나\n📷 사진 메모로 사진·글자를 넣거나\n🎙 바로 녹음으로 음성을 남겨보세요.", 15, UI.SUB, false);
         emptyTv.setGravity(Gravity.CENTER);
         frame.addView(emptyTv, new FrameLayout.LayoutParams(-1, -1));
         list.setEmptyView(emptyTv);
@@ -138,17 +138,30 @@ public class MainActivity extends Activity implements RecorderService.Listener {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(0xFFFFFFFF);
         bar.setPadding(UI.dp(this, 12), UI.dp(this, 10), UI.dp(this, 12), UI.dp(this, 10));
-        TextView newBtn = UI.button(this, "✎  새 메모", UI.PRIMARY, 0xFFFFFFFF);
-        TextView recBtn = UI.button(this, "🎙  바로 녹음", UI.RED, 0xFFFFFFFF);
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, -2, 1f);
-        l1.setMargins(0, 0, UI.dp(this, 6), 0);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, -2, 1f);
-        l2.setMargins(UI.dp(this, 6), 0, 0, 0);
-        bar.addView(newBtn, l1);
-        bar.addView(recBtn, l2);
+        bar.setPadding(UI.dp(this, 10), UI.dp(this, 10), UI.dp(this, 10), UI.dp(this, 10));
+        TextView newBtn = UI.button(this, "✎ 새 메모", UI.PRIMARY, 0xFFFFFFFF);
+        TextView photoBtn = UI.button(this, "📷 사진 메모", UI.PRIMARY_LIGHT, UI.PRIMARY);
+        TextView recBtn = UI.button(this, "🎙 바로 녹음", UI.RED, 0xFFFFFFFF);
+        TextView[] bs = {newBtn, photoBtn, recBtn};
+        for (int i = 0; i < bs.length; i++) {
+            bs[i].setTextSize(15);
+            bs[i].setSingleLine(true);
+            bs[i].setPadding(UI.dp(this, 4), UI.dp(this, 14), UI.dp(this, 4), UI.dp(this, 14));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins(i == 0 ? 0 : UI.dp(this, 4), 0, i == bs.length - 1 ? 0 : UI.dp(this, 4), 0);
+            bar.addView(bs[i], lp);
+        }
         root.addView(bar);
         newBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { openMemo(-1, false); }
+        });
+        photoBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Intent i = new Intent(MainActivity.this, EditActivity.class);
+                i.putExtra("memo", -1L);
+                i.putExtra("autoPhoto", true);
+                startActivity(i);
+            }
         });
         recBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
