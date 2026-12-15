@@ -3,11 +3,16 @@ package com.claude.voicememo;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.media.MediaPlayer;
+import android.net.Uri;
+import android.provider.MediaStore;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,12 +24,15 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +40,10 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     private static final int REQ_SPEECH = 1;
     private static final int REQ_PERM = 2;
     private static final int REQ_PERM_STT = 3;
+    private static final int REQ_CAMERA = 4;
+    private static final int REQ_GALLERY = 5;
+    private File pendingCamera;
+    private AlertDialog ocrDialog;
     private DB.Rec pendingStt;
     private Transcriber transcriber;
     private AlertDialog sttDialog;
@@ -39,8 +51,9 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     private DB db;
     private long memoId;
     private EditText titleEt, bodyEt;
-    private TextView dateTv, recHeader, recBtn, sttBtn;
-    private LinearLayout recList;
+    private TextView dateTv, recHeader, recBtn, sttBtn, photoBtn, photoHeader;
+    private LinearLayout recList, photoList;
+    private HorizontalScrollView photoScroll;
     private String lastTitle = "", lastBody = "";
     private boolean deleted;
 
@@ -66,6 +79,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         UI.styleWindow(this);
 
         memoId = saved != null ? saved.getLong("memo", -1) : getIntent().getLongExtra("memo", -1);
+        if (saved != null && saved.getString("camera") != null) pendingCamera = new File(saved.getString("camera"));
         boolean isNew = false;
         if (memoId < 0 || db.getMemo(memoId) == null) {
             memoId = db.createMemo();
@@ -148,7 +162,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         content.addView(dateTv);
 
         bodyEt = new EditText(this);
-        bodyEt.setHint("내용을 입력하거나 아래 🎤 받아쓰기를 눌러 말해보세요.");
+        bodyEt.setHint("내용을 입력하거나 아래 🎤 받아쓰기로 말하거나, 📷 사진으로 글자를 넣어보세요.");
         bodyEt.setHintTextColor(UI.HINT);
         bodyEt.setTextColor(UI.TEXT);
         bodyEt.setTextSize(16);
@@ -160,6 +174,16 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         bodyEt.setMinHeight(UI.dp(this, 180));
         bodyEt.setPadding(0, UI.dp(this, 14), 0, UI.dp(this, 14));
         content.addView(bodyEt, new LinearLayout.LayoutParams(-1, -2));
+
+        photoHeader = UI.text(this, "", 14, UI.SUB, true);
+        photoHeader.setPadding(0, UI.dp(this, 12), 0, UI.dp(this, 8));
+        content.addView(photoHeader);
+        photoScroll = new HorizontalScrollView(this);
+        photoScroll.setHorizontalScrollBarEnabled(false);
+        photoList = new LinearLayout(this);
+        photoList.setOrientation(LinearLayout.HORIZONTAL);
+        photoScroll.addView(photoList);
+        content.addView(photoScroll);
 
         recHeader = UI.text(this, "", 14, UI.SUB, true);
         recHeader.setPadding(0, UI.dp(this, 12), 0, UI.dp(this, 8));
@@ -175,15 +199,24 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(0xFFFFFFFF);
         bar.setPadding(UI.dp(this, 12), UI.dp(this, 10), UI.dp(this, 12), UI.dp(this, 10));
-        sttBtn = UI.button(this, "🎤  받아쓰기", UI.PRIMARY_LIGHT, UI.PRIMARY);
-        recBtn = UI.button(this, "●  녹음", UI.RED, 0xFFFFFFFF);
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, -2, 1f);
-        l1.setMargins(0, 0, UI.dp(this, 6), 0);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, -2, 1f);
-        l2.setMargins(UI.dp(this, 6), 0, 0, 0);
-        bar.addView(sttBtn, l1);
-        bar.addView(recBtn, l2);
+        bar.setPadding(UI.dp(this, 10), UI.dp(this, 10), UI.dp(this, 10), UI.dp(this, 10));
+        sttBtn = UI.button(this, "🎤 받아쓰기", UI.PRIMARY_LIGHT, UI.PRIMARY);
+        photoBtn = UI.button(this, "📷 사진", UI.PRIMARY_LIGHT, UI.PRIMARY);
+        recBtn = UI.button(this, "● 녹음", UI.RED, 0xFFFFFFFF);
+        TextView[] bs = {sttBtn, photoBtn, recBtn};
+        float[] ws = {1.1f, 0.9f, 1.2f};
+        for (int i = 0; i < bs.length; i++) {
+            bs[i].setTextSize(15);
+            bs[i].setSingleLine(true);
+            bs[i].setPadding(UI.dp(this, 6), UI.dp(this, 14), UI.dp(this, 6), UI.dp(this, 14));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, ws[i]);
+            lp.setMargins(i == 0 ? 0 : UI.dp(this, 4), 0, i == bs.length - 1 ? 0 : UI.dp(this, 4), 0);
+            bar.addView(bs[i], lp);
+        }
         root.addView(bar);
+        photoBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { choosePhotoSource(); }
+        });
         sttBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { startDictation(); }
         });
@@ -213,7 +246,8 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         if (titleEt.getText().toString().trim().isEmpty()
                 && bodyEt.getText().toString().trim().isEmpty()
                 && !recordingHere
-                && db.recs(memoId).isEmpty()) {
+                && db.recs(memoId).isEmpty()
+                && db.photos(memoId).isEmpty()) {
             db.deleteMemo(memoId);
             deleted = true;
         }
@@ -223,6 +257,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong("memo", memoId);
+        if (pendingCamera != null) out.putString("camera", pendingCamera.getPath());
     }
 
     @Override
@@ -230,6 +265,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         super.onResume();
         RecorderService.listener = this;
         refreshRecs();
+        refreshPhotos();
         updateRecUi();
         h.post(tick);
     }
@@ -308,11 +344,11 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     private void updateRecUi() {
         if (RecorderService.running) {
             long el = SystemClock.elapsedRealtime() - RecorderService.startElapsed;
-            if (RecorderService.memoId == memoId) recBtn.setText("■  정지  " + UI.dur(el));
-            else recBtn.setText("■  다른 메모 녹음 정지");
+            if (RecorderService.memoId == memoId) recBtn.setText("■ 정지 " + UI.dur(el));
+            else recBtn.setText("■ 다른 녹음");
             recBtn.setBackground(UI.ripple(this, UI.RED_DARK, 14));
         } else {
-            recBtn.setText("●  녹음");
+            recBtn.setText("● 녹음");
             recBtn.setBackground(UI.ripple(this, UI.RED, 14));
         }
     }
@@ -546,6 +582,9 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     protected void onDestroy() {
         if (transcriber != null) transcriber.cancel();
         closeSttDialog();
+        if (ocrDialog != null && ocrDialog.isShowing()) {
+            try { ocrDialog.dismiss(); } catch (Exception ignored) {}
+        }
         super.onDestroy();
     }
 
@@ -571,6 +610,8 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_CAMERA) { onCameraResult(res); return; }
+        if (req == REQ_GALLERY) { onGalleryResult(res, data); return; }
         if (req != REQ_SPEECH || res != RESULT_OK || data == null) return;
         ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (r == null || r.isEmpty()) return;
@@ -587,6 +628,277 @@ public class EditActivity extends Activity implements RecorderService.Listener {
         bodyEt.requestFocus();
         bodyEt.setSelection(start + ins.length());
         save();
+    }
+
+    // ---------- photos ----------
+
+    private void choosePhotoSource() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("사진으로 입력")
+                .setItems(new String[]{"📷  카메라로 촬영", "🖼  갤러리에서 선택"}, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        if (w == 0) takePhoto();
+                        else pickPhotos();
+                    }
+                }).show();
+    }
+
+    private void takePhoto() {
+        save();
+        stopPlayback();
+        File f = PhotoHelper.newFile(this);
+        Uri uri = PhotoProvider.uriFor(f);
+        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        i.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+        i.setClipData(ClipData.newRawUri("photo", uri));
+        i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        pendingCamera = f;
+        try {
+            startActivityForResult(i, REQ_CAMERA);
+        } catch (ActivityNotFoundException e) {
+            pendingCamera = null;
+            Toast.makeText(this, "카메라 앱을 찾을 수 없어요.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pickPhotos() {
+        save();
+        stopPlayback();
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(Intent.createChooser(i, "사진 선택"), REQ_GALLERY);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "사진을 고를 수 있는 앱이 없어요.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void onCameraResult(int res) {
+        final File f = pendingCamera;
+        pendingCamera = null;
+        if (f == null) return;
+        if (res != RESULT_OK || !f.exists() || f.length() == 0) {
+            f.delete();
+            return;
+        }
+        Toast.makeText(this, "사진을 저장하는 중…", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ok;
+                try { PhotoHelper.normalize(f); ok = true; } catch (Throwable e) { ok = f.exists() && f.length() > 0; }
+                final boolean fine = ok;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (!fine || deleted) { f.delete(); return; }
+                        long id = db.addPhoto(memoId, f.getPath());
+                        refreshPhotos();
+                        DB.Photo p = findPhoto(id);
+                        if (p != null && !isFinishing()) extractText(p, true);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void onGalleryResult(int res, Intent data) {
+        if (res != RESULT_OK || data == null) return;
+        final List<Uri> uris = new ArrayList<Uri>();
+        if (data.getClipData() != null) {
+            ClipData cd = data.getClipData();
+            for (int i = 0; i < cd.getItemCount(); i++) {
+                if (cd.getItemAt(i).getUri() != null) uris.add(cd.getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        if (uris.isEmpty()) return;
+        Toast.makeText(this, "사진을 가져오는 중…", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            public void run() {
+                final List<String> paths = new ArrayList<String>();
+                int failed = 0;
+                for (Uri u : uris) {
+                    try { paths.add(PhotoHelper.importUri(EditActivity.this, u).getPath()); } catch (Throwable e) { failed++; }
+                }
+                final int fail = failed;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (deleted) {
+                            for (String p : paths) new File(p).delete();
+                            return;
+                        }
+                        long last = -1;
+                        for (String p : paths) last = db.addPhoto(memoId, p);
+                        refreshPhotos();
+                        if (fail > 0) Toast.makeText(EditActivity.this, "사진 " + fail + "장을 가져오지 못했어요.", Toast.LENGTH_LONG).show();
+                        if (paths.size() == 1) {
+                            DB.Photo p = findPhoto(last);
+                            if (p != null && !isFinishing()) extractText(p, true);
+                        } else if (paths.size() > 1) {
+                            Toast.makeText(EditActivity.this, "사진 " + paths.size() + "장을 추가했어요. 사진을 누르면 글자를 추출할 수 있어요.", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private DB.Photo findPhoto(long id) {
+        for (DB.Photo p : db.photos(memoId)) if (p.id == id) return p;
+        return null;
+    }
+
+    private void refreshPhotos() {
+        photoList.removeAllViews();
+        List<DB.Photo> ps = db.photos(memoId);
+        if (ps.isEmpty()) {
+            photoHeader.setVisibility(View.GONE);
+            photoScroll.setVisibility(View.GONE);
+            return;
+        }
+        photoHeader.setVisibility(View.VISIBLE);
+        photoScroll.setVisibility(View.VISIBLE);
+        photoHeader.setText("사진 " + ps.size() + "장  ·  눌러서 크게 보기 / 글자 추출");
+        int sz = UI.dp(this, 96);
+        for (final DB.Photo p : ps) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(UI.shape(this, 0xFFE5E7EB, 12));
+            iv.setClipToOutline(true);
+            Bitmap bm = PhotoHelper.load(p.path, sz * 2);
+            if (bm != null) iv.setImageBitmap(bm);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
+            lp.setMargins(0, 0, UI.dp(this, 8), 0);
+            iv.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { viewPhoto(p); }
+            });
+            photoList.addView(iv, lp);
+        }
+    }
+
+    private void viewPhoto(final DB.Photo p) {
+        final Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF000000);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int max = Math.max(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels);
+        Bitmap bm = PhotoHelper.load(p.path, Math.min(max, 2048));
+        if (bm != null) iv.setImageBitmap(bm);
+        box.addView(iv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(UI.dp(this, 8), UI.dp(this, 8), UI.dp(this, 8), UI.dp(this, 12));
+        TextView ocr = UI.flatButton(this, "글자 추출", 0xFFFFFFFF);
+        TextView share = UI.flatButton(this, "공유", 0xFFFFFFFF);
+        TextView del = UI.flatButton(this, "삭제", 0xFFFF6B6B);
+        TextView close = UI.flatButton(this, "닫기", 0xFFFFFFFF);
+        TextView[] bs = {ocr, share, del, close};
+        for (TextView b : bs) bar.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+        box.addView(bar);
+        ocr.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { d.dismiss(); extractText(p, false); }
+        });
+        share.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { sharePhoto(p); }
+        });
+        del.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new AlertDialog.Builder(EditActivity.this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle("사진 삭제")
+                        .setMessage("이 사진을 삭제할까요?")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("삭제", new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface di, int w) {
+                                db.deletePhoto(p);
+                                d.dismiss();
+                                refreshPhotos();
+                            }
+                        }).show();
+            }
+        });
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { d.dismiss(); }
+        });
+        d.setContentView(box);
+        d.show();
+    }
+
+    private void sharePhoto(DB.Photo p) {
+        Uri uri = PhotoProvider.uriFor(new File(p.path));
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("image/jpeg");
+        i.putExtra(Intent.EXTRA_STREAM, uri);
+        i.setClipData(ClipData.newRawUri("photo", uri));
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(i, "사진 공유"));
+    }
+
+    /** 사진 속 글자를 인식해 확인 창을 띄운다. afterAdd: 방금 추가한 사진이면 글자가 없을 때 조용히 넘어간다. */
+    private void extractText(final DB.Photo p, final boolean afterAdd) {
+        final AlertDialog wait = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("📷 글자 인식 중")
+                .setMessage("사진에서 글자를 찾고 있어요…")
+                .setCancelable(false)
+                .show();
+        ocrDialog = wait;
+        PhotoHelper.ocr(p.path, new PhotoHelper.OcrCallback() {
+            public void onDone(String text) {
+                if (!dismissWait(wait)) return;
+                if (text.isEmpty()) {
+                    Toast.makeText(EditActivity.this,
+                            afterAdd ? "사진을 메모에 추가했어요. (인식된 글자 없음)" : "사진에서 글자를 찾지 못했어요.",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                showOcrResult(text);
+            }
+
+            public void onError(String message) {
+                if (!dismissWait(wait)) return;
+                new AlertDialog.Builder(EditActivity.this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle("글자 인식 실패").setMessage(message).setPositiveButton("확인", null).show();
+            }
+        });
+    }
+
+    private boolean dismissWait(AlertDialog wait) {
+        if (ocrDialog == wait) ocrDialog = null;
+        try { wait.dismiss(); } catch (Exception ignored) {}
+        return !isFinishing() && !isDestroyed() && !deleted;
+    }
+
+    private void showOcrResult(String text) {
+        final EditText et = new EditText(this);
+        et.setText(text);
+        et.setTextSize(15);
+        et.setTextColor(UI.TEXT);
+        et.setGravity(Gravity.TOP | Gravity.START);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        et.setMaxLines(12);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setPadding(UI.dp(this, 20), UI.dp(this, 8), UI.dp(this, 20), 0);
+        wrap.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("사진에서 찾은 글자")
+                .setMessage("필요하면 고친 뒤 메모에 넣으세요.")
+                .setView(wrap)
+                .setNegativeButton("넣지 않기", null)
+                .setPositiveButton("메모에 넣기", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        String add = et.getText().toString().trim();
+                        if (add.isEmpty()) return;
+                        String cur = bodyEt.getText().toString();
+                        bodyEt.setText(cur.trim().isEmpty() ? add : cur.replaceAll("\\s+$", "") + "\n\n" + add);
+                        bodyEt.setSelection(bodyEt.length());
+                        save();
+                        Toast.makeText(EditActivity.this, "사진의 글자를 메모에 넣었어요.", Toast.LENGTH_SHORT).show();
+                    }
+                }).show();
     }
 
     // ---------- calendar ----------
@@ -617,7 +929,7 @@ public class EditActivity extends Activity implements RecorderService.Listener {
     private void confirmDeleteMemo() {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("메모 삭제")
-                .setMessage("이 메모와 녹음 파일을 모두 삭제할까요?")
+                .setMessage("이 메모와 녹음·사진을 모두 삭제할까요?")
                 .setNegativeButton("취소", null)
                 .setPositiveButton("삭제", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {

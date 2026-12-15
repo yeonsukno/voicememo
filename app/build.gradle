@@ -22,3 +22,7 @@ android {
         release { minifyEnabled false; signingConfig signingConfigs.fixed } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
+dependencies {
+    // 사진 속 글자 인식(한국어+영어), 기기 안에서 동작
+    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+}

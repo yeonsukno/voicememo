@@ -376,6 +376,8 @@ public class MainActivity extends Activity implements RecorderService.Listener {
                     title = nl > 0 ? body.substring(0, nl) : body;
                 } else if (m.recCount > 0) {
                     title = "음성 메모";
+                } else if (m.photoCount > 0) {
+                    title = "사진 메모";
                 } else {
                     title = "제목 없음";
                 }
@@ -384,9 +386,11 @@ public class MainActivity extends Activity implements RecorderService.Listener {
             hd.body.setText(body);
             hd.body.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
             hd.date.setText(UI.date(m.updated));
-            if (m.recCount > 0) {
+            if (m.recCount > 0 || m.photoCount > 0) {
                 hd.rec.setVisibility(View.VISIBLE);
-                hd.rec.setText("🎙 " + m.recCount);
+                String badge = m.recCount > 0 ? "🎙 " + m.recCount : "";
+                if (m.photoCount > 0) badge += (badge.isEmpty() ? "" : "  ") + "📷 " + m.photoCount;
+                hd.rec.setText(badge);
             } else {
                 hd.rec.setVisibility(View.GONE);
             }

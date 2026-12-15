@@ -16,7 +16,13 @@ final class DB extends SQLiteOpenHelper {
         String title = "";
         String body = "";
         long created, updated;
-        int recCount;
+        int recCount, photoCount;
+    }
+
+    static final class Photo {
+        long id, memoId;
+        String path;
+        long created;
     }
 
     static final class Rec {
@@ -33,17 +39,24 @@ final class DB extends SQLiteOpenHelper {
     }
 
     private DB(Context c) {
-        super(c, "memos.db", null, 1);
+        super(c, "memos.db", null, 2);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE memos(_id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', created INTEGER, updated INTEGER)");
         db.execSQL("CREATE TABLE recs(_id INTEGER PRIMARY KEY AUTOINCREMENT, memo_id INTEGER, path TEXT, duration INTEGER, created INTEGER)");
+        createPhotos(db);
+    }
+
+    private static void createPhotos(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS photos(_id INTEGER PRIMARY KEY AUTOINCREMENT, memo_id INTEGER, path TEXT, created INTEGER)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {}
+    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
+        if (oldV < 2) createPhotos(db);
+    }
 
     private static String s(Cursor c, int i) {
         String v = c.getString(i);
@@ -94,7 +107,8 @@ final class DB extends SQLiteOpenHelper {
     List<Memo> list(String q) {
         String like = "%" + q + "%";
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT m._id,m.title,m.body,m.created,m.updated,(SELECT COUNT(*) FROM recs r WHERE r.memo_id=m._id) " +
+                "SELECT m._id,m.title,m.body,m.created,m.updated,(SELECT COUNT(*) FROM recs r WHERE r.memo_id=m._id)," +
+                        "(SELECT COUNT(*) FROM photos p WHERE p.memo_id=m._id) " +
                         "FROM memos m WHERE m.title LIKE ? OR m.body LIKE ? ORDER BY m.updated DESC",
                 new String[]{like, like});
         List<Memo> out = new ArrayList<Memo>();
@@ -107,6 +121,7 @@ final class DB extends SQLiteOpenHelper {
                 m.created = c.getLong(3);
                 m.updated = c.getLong(4);
                 m.recCount = c.getInt(5);
+                m.photoCount = c.getInt(6);
                 out.add(m);
             }
         } finally {
@@ -152,10 +167,47 @@ final class DB extends SQLiteOpenHelper {
         getWritableDatabase().delete("recs", "_id=?", new String[]{String.valueOf(r.id)});
     }
 
+    List<Photo> photos(long memoId) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT _id,memo_id,path,created FROM photos WHERE memo_id=? ORDER BY created ASC",
+                new String[]{String.valueOf(memoId)});
+        List<Photo> out = new ArrayList<Photo>();
+        try {
+            while (c.moveToNext()) {
+                Photo p = new Photo();
+                p.id = c.getLong(0);
+                p.memoId = c.getLong(1);
+                p.path = s(c, 2);
+                p.created = c.getLong(3);
+                out.add(p);
+            }
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    long addPhoto(long memoId, String path) {
+        ContentValues v = new ContentValues();
+        v.put("memo_id", memoId);
+        v.put("path", path);
+        v.put("created", System.currentTimeMillis());
+        long id = getWritableDatabase().insert("photos", null, v);
+        touch(memoId);
+        return id;
+    }
+
+    void deletePhoto(Photo p) {
+        new File(p.path).delete();
+        getWritableDatabase().delete("photos", "_id=?", new String[]{String.valueOf(p.id)});
+    }
+
     void deleteMemo(long id) {
         for (Rec r : recs(id)) new File(r.path).delete();
+        for (Photo p : photos(id)) new File(p.path).delete();
         String[] a = new String[]{String.valueOf(id)};
         getWritableDatabase().delete("recs", "memo_id=?", a);
+        getWritableDatabase().delete("photos", "memo_id=?", a);
         getWritableDatabase().delete("memos", "_id=?", a);
     }
 }
