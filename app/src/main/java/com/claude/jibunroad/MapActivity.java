@@ -20,6 +20,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.speech.RecognizerIntent;
@@ -106,7 +107,12 @@ public class MapActivity extends Activity {
 
     private void buildUi() {
         getWindow().setStatusBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        int look = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) {
+            look |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().setNavigationBarColor(Color.WHITE);
+        }
+        getWindow().getDecorView().setSystemUiVisibility(look);
         LinearLayout root = Ui.column(this);
         FrameLayout area = new FrameLayout(this);
         map = new MapView(this);
