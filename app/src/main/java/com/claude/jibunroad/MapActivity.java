@@ -18,6 +18,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -46,7 +47,7 @@ import java.util.concurrent.Executors;
 
 /** 배송할 곳을 핀으로 보여주고, 배송완료하면 지도에서 지운다. */
 public class MapActivity extends Activity {
-    private static final int REQ_PHOTO = 1, REQ_LOCATION = 2;
+    private static final int REQ_PHOTO = 1, REQ_LOCATION = 2, REQ_VOICE = 3;
     private static final String KEY_URL = "https://business.juso.go.kr/jst/jstAddressApiList";
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private MapView map;
@@ -135,8 +136,10 @@ public class MapActivity extends Activity {
 
         LinearLayout actions = Ui.equal(this,
             Ui.button(this, "송장 스캔", true, v -> startActivity(new Intent(this, ScanActivity.class))),
+            Ui.button(this, "음성", true, v -> Ui.listen(this, REQ_VOICE)),
             Ui.button(this, "사진", false, v -> pickPhotos()),
-            Ui.button(this, "직접 입력", false, v -> editAddress(null)));
+            Ui.button(this, "입력", false, v -> editAddress(null)));
+        ((LinearLayout.LayoutParams) actions.getChildAt(0).getLayoutParams()).weight = 1.5f;
         actions.setBackgroundColor(Color.WHITE);
         int p = Ui.dp(this, 10);
         actions.setPadding(p, p, p, p);
@@ -327,11 +330,28 @@ public class MapActivity extends Activity {
                 }
             }).setNegativeButton("닫기", null).show();
     }
+    /** 잘못 들을 수 있으므로 확인한 뒤에 추가한다 */
+    void heard(List<String> said) {
+        LabelReader.Found f = Ui.heard(this, said);
+        String s = f != null ? f.address + (f.detail.isEmpty() ? "" : " " + f.detail) : said == null || said.isEmpty() ? "" : said.get(0);
+        EditText e = Ui.field(this, "도로명 또는 지번 주소", s);
+        TextView info = Ui.text(this, f != null ? "번호가 맞는지 확인하세요." : Store.region(this).isEmpty()
+            ? "주소로 알아듣지 못했어요. 처음에는 시·군부터 말해 주세요." : "주소로 알아듣지 못했어요. 고치거나 다시 말해 주세요.", 15, f != null ? Ui.SUB : Ui.WARN, false);
+        new AlertDialog.Builder(this).setTitle("이 주소가 맞나요?").setView(Ui.pad(this, info, e))
+            .setPositiveButton("지도에 추가", (d, w) -> {
+                LabelReader.Found g = Speech.parse(e.getText().toString(), Store.region(this));
+                if (g == null) { toast("시·군부터 건물번호나 번지까지 필요해요. 예: 양평군 용문면 광탄리 123-4"); return; }
+                g.sure = true;
+                add(g);
+            })
+            .setNeutralButton("다시 말하기", (d, w) -> Ui.listen(this, REQ_VOICE))
+            .setNegativeButton("취소", null).show();
+    }
     private void editAddress(Store.Item x) {
         EditText e = Ui.field(this, "도로명 또는 지번 주소", x == null ? "" : x.full());
         new AlertDialog.Builder(this).setTitle(x == null ? "주소 직접 입력" : "주소 수정").setView(Ui.pad(this, e))
             .setPositiveButton(x == null ? "추가" : "저장", (d, w) -> {
-                LabelReader.Found f = LabelReader.parse(e.getText().toString());
+                LabelReader.Found f = Speech.parse(e.getText().toString(), Store.region(this));
                 if (f == null) { toast("시·군부터 건물번호나 번지까지 넣어 주세요. 예: 양평군 용문면 광탄리 123-4"); return; }
                 f.sure = true;
                 if (x == null) { add(f); return; }
@@ -357,9 +377,12 @@ public class MapActivity extends Activity {
         SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
         EditText key = Ui.field(this, "검색API 승인키", p.getString("key", ""));
         EditText coord = Ui.field(this, "좌표제공 검색API 승인키", p.getString("coordKey", ""));
+        EditText region = Ui.field(this, "예: 경기도 양평군", Store.region(this));
+        TextView regionInfo = Ui.text(this, "평소 배송 지역 (말하거나 입력할 때 시·군을 빼도 돼요)", 15, Ui.SUB, false);
         TextView info = Ui.text(this, "승인키가 없어도 쓸 수 있어요. 두 키를 모두 넣으면 정부 주소 자료로 건물 출입구에 핀을 찍어요.", 15, Ui.SUB, false);
-        new AlertDialog.Builder(this).setTitle("설정").setView(Ui.pad(this, info, key, coord))
+        new AlertDialog.Builder(this).setTitle("설정").setView(Ui.pad(this, regionInfo, region, info, key, coord))
             .setPositiveButton("저장", (d, w) -> {
+                Store.setRegion(this, Speech.clean(region.getText().toString()));
                 p.edit().putString("key", key.getText().toString().replaceAll("\\s", ""))
                     .putString("coordKey", coord.getText().toString().replaceAll("\\s", "")).apply();
                 for (Store.Item x : Store.all(this)) if (x.state == Store.APPROX || x.state == Store.MISSING) { x.state = Store.PENDING; x.note = ""; }
@@ -380,6 +403,7 @@ public class MapActivity extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_VOICE && res == RESULT_OK && data != null) { heard(data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)); return; }
         if (req != REQ_PHOTO || res != RESULT_OK || data == null) return;
         List<Uri> l = new ArrayList<>();
         ClipData c = data.getClipData();

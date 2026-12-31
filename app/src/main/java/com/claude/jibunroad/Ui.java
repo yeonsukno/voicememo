@@ -1,17 +1,24 @@
 package com.claude.jibunroad;
 
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.List;
 
 final class Ui {
     static final int BLUE = 0xFF14509B, INK = 0xFF17212B, SUB = 0xFF586775, LINE = 0xFFD3DCE5, WARN = 0xFF9A4A00, RED = 0xFFC8201E;
@@ -75,6 +82,27 @@ final class Ui {
         l.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 4));
         for (View v : vs) l.addView(v, new LinearLayout.LayoutParams(-1, -2));
         return l;
+    }
+    /** 폰의 음성 인식 창을 연다. 마이크 권한은 그 창이 맡는다 */
+    static void listen(Activity a, int req) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ko-KR")
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "주소를 말하세요. 예: 상광길 이십사 다시 구십이");
+        try { a.startActivityForResult(i, req); }
+        catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(a, "음성 인식 앱이 없어요. Play 스토어에서 Google 앱을 설치하거나 켜 주세요.", Toast.LENGTH_LONG).show();
+        }
+    }
+    /** 여러 후보 가운데 주소로 읽히는 첫 번째. 없으면 null */
+    static LabelReader.Found heard(Context c, List<String> said) {
+        if (said != null) for (String s : said) {
+            LabelReader.Found f = Speech.parse(s, Store.region(c));
+            if (f != null) { f.sure = true; return f; }
+        }
+        return null;
     }
     private Ui() {}
 }

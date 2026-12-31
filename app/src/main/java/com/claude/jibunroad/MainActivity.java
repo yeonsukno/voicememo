@@ -16,6 +16,7 @@ import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -45,7 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final int REQ_CAMERA = 1, REQ_GALLERY = 2;
+    private static final int REQ_CAMERA = 1, REQ_GALLERY = 2, REQ_VOICE = 3;
     private static final int BLUE = 0xFF14509B, INK = 0xFF17212B, SUB = 0xFF586775, LINE = 0xFFD3DCE5, WARN = 0xFF9A4A00;
     private static final String KEY_URL = "https://business.juso.go.kr/jst/jstAddressApiList";
 
@@ -144,6 +145,11 @@ public class MainActivity extends Activity {
         TextView go = button("변환", false);
         go.setOnClickListener(v -> typedSearch());
         typed.addView(go);
+        TextView mic = button("음성", false);
+        mic.setOnClickListener(v -> Ui.listen(this, REQ_VOICE));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+        ml.leftMargin = dp(8);
+        typed.addView(mic, ml);
         body.addView(typed, margin(0, 10, 0, 0));
 
         preview = new ImageView(this);
@@ -195,7 +201,13 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK) return;
-        if (req == REQ_CAMERA && photoUri != null) process(photoUri);
+        if (req == REQ_VOICE && data != null) {
+            List<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (said == null || said.isEmpty()) return;
+            LabelReader.Found f = Ui.heard(this, said);
+            input.setText(f != null ? f.address : Speech.normalize(said.get(0)));
+            typedSearch();
+        } else if (req == REQ_CAMERA && photoUri != null) process(photoUri);
         else if (req == REQ_GALLERY && data != null && data.getData() != null) process(data.getData());
     }
 

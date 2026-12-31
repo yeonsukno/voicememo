@@ -66,8 +66,13 @@ final class Store {
         x.sure = f.sure;
         items.add(x);
         save();
+        // 처음 등록한 시·군을 평소 배송 지역으로 기억해, 다음부터는 빼고 말해도 되게 한다
+        String r = Speech.regionOf(x.address);
+        if (x.sure && !r.isEmpty() && region(c).isEmpty()) setRegion(c, r);
         return x;
     }
+    static String region(Context c) { return c.getSharedPreferences("app", Context.MODE_PRIVATE).getString("region", ""); }
+    static void setRegion(Context c, String r) { c.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("region", r).apply(); }
     static synchronized void restore(Item x) { items.add(x); save(); }
     static synchronized void remove(Item x) { items.remove(x); save(); }
     static synchronized boolean has(Item x) { return items.contains(x); }

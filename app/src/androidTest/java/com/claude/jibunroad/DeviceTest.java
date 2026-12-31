@@ -111,5 +111,18 @@ public class DeviceTest {
         shot("7_scan");
         tap("지도 보기");
         shot("8_back");
+        assertEquals("경기도 양평군", Store.region(c));
+        in.runOnMainSync(() -> {
+            for (android.app.Activity k : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED))
+                if (k instanceof MapActivity) ((MapActivity) k).heard(java.util.Arrays.asList("용문면 다문리 칠백육십삼"));
+        });
+        shot("9_voice");
+        tap("지도에 추가");
+        Thread.sleep(8000);
+        assertNotNull(Store.find(c, "경기도 양평군 용문면 다문리 763", ""));
+        shot("a_added");
+        android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0);
+        Log.i("JRTEST", "speech app " + (r == null ? "none" : r.activityInfo.packageName));
     }
 }
