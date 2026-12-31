@@ -17,10 +17,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk JibunRoad.apk
+        run: cp app/build/outputs/apk/release/app-release.apk PostMap.apk
       - name: Publish APK to Releases
         if: ${{ !contains(github.event.head_commit.message, '[test]') }}
         uses: softprops/action-gh-release@v2
@@ -28,9 +28,9 @@ jobs:
           tag_name: jibunroad-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: 우체국 배송지도 + 지번→도로명 (빌드 ${{ github.run_number }})
-          body: 휴대폰에서 아래 JibunRoad.apk를 눌러 다운로드 후 설치하세요.
+          body: 휴대폰에서 아래 PostMap.apk를 눌러 다운로드 후 설치하세요.
           make_latest: false
-          files: JibunRoad.apk
+          files: PostMap.apk
   emulator:
     runs-on: ubuntu-latest
     steps:
@@ -47,6 +47,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - run: gradle assembleRelease --no-daemon && cp app/build/outputs/apk/release/app-release.apk /tmp/release.apk
       - run: gradle assembleDebug assembleDebugAndroidTest -Pemulator --no-daemon
       - uses: reactivecircus/android-emulator-runner@v2
         with:

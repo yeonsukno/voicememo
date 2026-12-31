@@ -20,12 +20,16 @@ android {
             storePassword 'jibunroad'
             keyAlias 'jibunroad'
             keyPassword 'jibunroad'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
     }
     buildTypes {
         debug { signingConfig signingConfigs.fixed }
         release { minifyEnabled false; signingConfig signingConfigs.fixed }
     }
+    lint { checkReleaseBuilds false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
 dependencies {
