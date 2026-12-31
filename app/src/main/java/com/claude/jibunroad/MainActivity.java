@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.ImageDecoder;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -208,16 +207,7 @@ public class MainActivity extends Activity {
         status.setText("글자를 읽는 중…");
         io.execute(() -> {
             try {
-                // ImageDecoder는 사진의 회전 정보를 알아서 반영한다
-                Bitmap bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri), (d, info, s) -> {
-                    int longSide = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
-                    d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                    if (longSide > 3200) {
-                        float k = 3200f / longSide;
-                        d.setTargetSize(Math.max(1, Math.round(info.getSize().getWidth() * k)),
-                            Math.max(1, Math.round(info.getSize().getHeight() * k)));
-                    }
-                });
+                Bitmap bmp = Photos.load(this, uri, 3200);
                 runOnUiThread(() -> { if (my == job && !isDestroyed()) recognize(bmp, my); });
             } catch (Exception | OutOfMemoryError e) {
                 ui(my, () -> status.setText("사진을 열지 못했어요. 다른 사진으로 해 보세요."));

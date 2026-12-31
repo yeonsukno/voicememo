@@ -4,7 +4,7 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.claude.jibunroad'
-        minSdk 28
+        minSdk 24
         targetSdk 34
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
         versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
@@ -29,7 +29,7 @@ android {
         debug { signingConfig signingConfigs.fixed }
         release { minifyEnabled false; signingConfig signingConfigs.fixed }
     }
-    lint { checkReleaseBuilds false }
+    lint { checkReleaseBuilds false; checkOnly 'NewApi'; abortOnError true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
 dependencies {

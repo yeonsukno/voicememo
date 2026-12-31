@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
@@ -29,6 +30,7 @@ import androidx.camera.core.ImageProxy;
 import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
+import androidx.core.content.ContextCompat;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
@@ -114,7 +116,7 @@ public class ScanActivity extends ComponentActivity {
                 title.setText("카메라를 열지 못했어요");
                 message.setText("지도 화면의 ‘사진’으로 송장 사진을 고를 수 있어요.");
             }
-        }, getMainExecutor());
+        }, ContextCompat.getMainExecutor(this));
     }
     private void toggleTorch() {
         if (camera == null || camera.getCameraInfo().getTorchState().getValue() == null) return;
@@ -173,6 +175,8 @@ public class ScanActivity extends ComponentActivity {
             preview.postDelayed(t::release, 400);
         } catch (RuntimeException ignored) { }
         Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-        if (v != null) v.vibrate(VibrationEffect.createOneShot(fresh ? 80 : 250, VibrationEffect.DEFAULT_AMPLITUDE));
+        if (v == null) return;
+        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(fresh ? 80 : 250, VibrationEffect.DEFAULT_AMPLITUDE));
+        else v.vibrate(fresh ? 80 : 250);
     }
 }

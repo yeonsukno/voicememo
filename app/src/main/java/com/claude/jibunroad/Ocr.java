@@ -2,7 +2,6 @@ package com.claude.jibunroad;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.ImageDecoder;
 import android.graphics.Matrix;
 import android.graphics.Point;
 import android.net.Uri;
@@ -40,11 +39,7 @@ final class Ocr {
     }
     /** 저장된 사진: 방향을 모르므로 돌려 가며 읽는다 */
     LabelReader.Found read(Context c, Uri uri) throws Exception {
-        Bitmap bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), uri), (d, info, s) -> {
-            d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            int longSide = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
-            if (longSide > 2600) d.setTargetSize(Math.max(1, info.getSize().getWidth() * 2600 / longSide), Math.max(1, info.getSize().getHeight() * 2600 / longSide));
-        });
+        Bitmap bmp = Photos.load(c, uri, 2600);
         return read(bmp);
     }
     LabelReader.Found read(Bitmap bmp) throws Exception {
