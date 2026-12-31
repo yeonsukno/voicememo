@@ -16,6 +16,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
@@ -27,6 +28,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -66,7 +68,7 @@ public class MapActivity extends Activity {
     private LinearLayout card;
     private Store.Item open;
     private boolean fitted, satellite;
-    private TextView satButton;
+    private ImageView satButton;
     private TilesOverlay labels;
     private MapTileProviderBasic labelTiles;
     private Runnable afterPermission;
@@ -103,16 +105,9 @@ public class MapActivity extends Activity {
     }
 
     private void buildUi() {
+        getWindow().setStatusBarColor(Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         LinearLayout root = Ui.column(this);
-        LinearLayout bar = Ui.row(this);
-        bar.setBackgroundColor(Ui.BLUE);
-        bar.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
-        title = Ui.text(this, "", 18, Color.WHITE, true);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(barButton("목록", v -> showList()));
-        bar.addView(barButton("설정", v -> showSettings()));
-        root.addView(bar);
-
         FrameLayout area = new FrameLayout(this);
         map = new MapView(this);
         map.setTileSource(TileSourceFactory.MAPNIK);
@@ -125,59 +120,91 @@ public class MapActivity extends Activity {
         map.getController().setCenter(new GeoPoint(37.49, 127.49));
         area.addView(map, new FrameLayout.LayoutParams(-1, -1));
 
-        TextView here = Ui.button(this, "내 위치", false, v -> myLocation());
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hp.setMargins(0, Ui.dp(this, 12), Ui.dp(this, 12), 0);
-        area.addView(here, hp);
-        satButton = Ui.button(this, "위성", false, v -> toggleSatellite());
-        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        sp.setMargins(0, Ui.dp(this, 74), Ui.dp(this, 12), 0);
-        area.addView(satButton, sp);
-        TextView fit = Ui.button(this, "전체 보기", false, v -> fit());
-        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        fp.setMargins(Ui.dp(this, 12), Ui.dp(this, 12), 0, 0);
-        area.addView(fit, fp);
-        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        rp.setMargins(0, Ui.dp(this, 12), 0, 0);
-        area.addView(Ui.button(this, "배송 순서", false, v -> planRoute()), rp);
+        // 위: 검색창과 남은 개수
+        LinearLayout top = Ui.column(this);
+        top.setClipToPadding(false);
+        int g = Ui.dp(this, 10);
+        top.setPadding(g, Ui.dp(this, 8), g, g);
+        LinearLayout bar = Ui.row(this);
+        bar.setBackground(Ui.box(this, Color.WHITE, 0x22000000, 12));
+        bar.setElevation(Ui.dp(this, 4));
+        LinearLayout search = Ui.row(this);
+        search.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        search.setMinimumHeight(Ui.dp(this, 46));
+        search.addView(Ui.icon(this, R.drawable.ic_search, Ui.BLUE, 22));
+        TextView hint = Ui.text(this, "주소 입력해서 추가", 15, Ui.SUB, false);
+        hint.setPadding(Ui.dp(this, 8), 0, 0, 0);
+        hint.setSingleLine(true);
+        search.addView(hint);
+        search.setContentDescription("주소 입력");
+        search.setOnClickListener(v -> editAddress(null));
+        bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(Ui.plain(this, R.drawable.ic_mic, "음성으로 추가", Ui.BLUE, v -> Ui.listen(this, REQ_VOICE)));
+        top.addView(bar);
+        LinearLayout under = Ui.row(this);
+        under.setGravity(Gravity.TOP);
+        under.setClipChildren(false);
+        title = Ui.text(this, "", 13, Ui.INK, true);
+        title.setPadding(Ui.dp(this, 12), Ui.dp(this, 7), Ui.dp(this, 12), Ui.dp(this, 7));
+        title.setBackground(Ui.box(this, Color.WHITE, 0x22000000, 16));
+        title.setElevation(Ui.dp(this, 3));
+        title.setOnClickListener(v -> showList());
+        under.addView(title);
+        under.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        satButton = Ui.round(this, R.drawable.ic_satellite, "위성사진 보기", v -> toggleSatellite());
+        under.addView(satButton);
+        top.addView(under, Ui.top(this, 8));
+        area.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
+        // 아래: 둥근 버튼, 되돌리기, 배송지 카드가 차례로 쌓인다
         LinearLayout bottom = Ui.column(this);
-        undo = Ui.button(this, "", false, null);
+        bottom.setClipChildren(false);
+        LinearLayout side = Ui.column(this);
+        side.setClipToPadding(false);
+        side.setPadding(g, g, g, g);
+        side.addView(Ui.round(this, R.drawable.ic_fit, "전체 보기", v -> fit()));
+        ImageView here = Ui.round(this, R.drawable.ic_here, "내 위치", v -> myLocation());
+        ((LinearLayout.LayoutParams) here.getLayoutParams()).topMargin = Ui.dp(this, 8);
+        side.addView(here);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.gravity = Gravity.END;
+        bottom.addView(side, sl);
+        undo = Ui.text(this, "", 14, Color.WHITE, true);
+        undo.setGravity(Gravity.CENTER);
+        undo.setMinHeight(Ui.dp(this, 44));
+        undo.setBackground(Ui.box(this, 0xEE17212B, 0xEE17212B, 10));
         undo.setVisibility(View.GONE);
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
-        up.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 24));
+        up.setMargins(g, 0, g, g);
         bottom.addView(undo, up);
         card = Ui.column(this);
-        card.setBackgroundColor(Color.WHITE);
+        GradientDrawable sheet = new GradientDrawable();
+        float r = Ui.dp(this, 16);
+        sheet.setColor(Color.WHITE);
+        sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        card.setBackground(sheet);
         card.setElevation(Ui.dp(this, 8));
-        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 12));
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 6));
         card.setClickable(true);
         card.setVisibility(View.GONE);
         bottom.addView(card);
         area.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         root.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout actions = Ui.equal(this,
-            Ui.button(this, "송장 스캔", true, v -> startActivity(new Intent(this, ScanActivity.class))),
-            Ui.button(this, "음성", true, v -> Ui.listen(this, REQ_VOICE)),
-            Ui.button(this, "사진", false, v -> pickPhotos()),
-            Ui.button(this, "입력", false, v -> editAddress(null)));
-        ((LinearLayout.LayoutParams) actions.getChildAt(0).getLayoutParams()).weight = 1.5f;
-        actions.setBackgroundColor(Color.WHITE);
-        int p = Ui.dp(this, 10);
-        actions.setPadding(p, p, p, p);
-        root.addView(actions);
+        View edge = new View(this);
+        edge.setBackgroundColor(0xFFE4E9EE);
+        root.addView(edge, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout nav = Ui.equal(this,
+            Ui.menu(this, R.drawable.ic_list, "목록", "배송 목록", false, v -> showList()),
+            Ui.menu(this, R.drawable.ic_route, "순서", "배송 순서", false, v -> planRoute()),
+            Ui.menu(this, R.drawable.ic_scan, "스캔", "송장 스캔", true, v -> startActivity(new Intent(this, ScanActivity.class))),
+            Ui.menu(this, R.drawable.ic_photo, "사진", "사진에서 추가", false, v -> pickPhotos()),
+            Ui.menu(this, R.drawable.ic_settings, "설정", "설정", false, v -> showSettings()));
+        nav.setBackgroundColor(Color.WHITE);
+        root.addView(nav);
         setContentView(root);
         if (prefs().getBoolean("satellite", false) && !vworldKey().isEmpty()) showSatellite(true);
         if (hasLocation()) addMe();
-    }
-    private TextView barButton(String s, View.OnClickListener l) {
-        TextView t = Ui.text(this, s, 16, Color.WHITE, true);
-        t.setGravity(Gravity.CENTER);
-        t.setMinHeight(Ui.dp(this, 48));
-        t.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
-        t.setOnClickListener(l);
-        return t;
     }
 
     // ---------- 지도 ----------
@@ -270,7 +297,7 @@ public class MapActivity extends Activity {
         if (l.size() == 1 || box.getDiagonalLengthInMeters() < 80) {
             map.getController().setZoom(17.0);
             map.getController().setCenter(l.get(0));
-        } else map.zoomToBoundingBox(box, false, Ui.dp(this, 70));
+        } else map.zoomToBoundingBox(box, false, Math.min(Ui.dp(this, 110), Math.min(map.getWidth(), map.getHeight()) / 4));
     }
     private boolean hasLocation() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
     private void addMe() {
@@ -344,7 +371,8 @@ public class MapActivity extends Activity {
             labels.setLoadingBackgroundColor(Color.TRANSPARENT);
             labels.setLoadingLineColor(Color.TRANSPARENT);
         } else map.setTileSource(TileSourceFactory.MAPNIK);
-        satButton.setText(on ? "일반지도" : "위성");
+        satButton.setImageResource(on ? R.drawable.ic_map : R.drawable.ic_satellite);
+        satButton.setContentDescription(on ? "일반지도 보기" : "위성사진 보기");
         refresh();
     }
     private void askVworldKey() {
@@ -476,17 +504,29 @@ public class MapActivity extends Activity {
         card.removeAllViews();
         List<Store.Item> route = Store.route(this);
         int rank = route.indexOf(x) + 1;
-        if (rank > 0) card.addView(Ui.text(this, rank == 1 ? "다음 배송지 · 남은 순서 " + route.size() + "곳" : rank + "번째 배송지", 15, Ui.BLUE, true));
-        card.addView(Ui.text(this, x.full(), 19, Ui.INK, true));
-        if (!x.other.isEmpty()) card.addView(Ui.text(this, x.other, 15, Ui.SUB, false), Ui.top(this, 4));
-        if (x.count > 1) card.addView(Ui.text(this, "이 주소로 " + x.count + "개", 16, Ui.INK, false), Ui.top(this, 4));
-        if (!x.sure) card.addView(Ui.text(this, "보내는분 주소일 수 있어요. 송장을 확인하세요.", 15, Ui.WARN, true), Ui.top(this, 4));
-        if (!x.note.isEmpty()) card.addView(Ui.text(this, x.note, 15, x.state == Store.EXACT ? Ui.SUB : Ui.WARN, false), Ui.top(this, 4));
-        if (x.state == Store.APPROX) card.addView(Ui.text(this, "핀을 길게 눌러 끌면 위치를 옮길 수 있어요.", 15, Ui.SUB, false), Ui.top(this, 4));
-        TextView finish = Ui.button(this, "배송완료", true, v -> done(x)), guide = Ui.button(this, "길 안내", false, v -> navigate(x));
-        card.addView(x.onMap() ? Ui.equal(this, finish, guide, Ui.button(this, "위성사진", false, v -> satelliteAt(x))) : Ui.equal(this, finish, guide), Ui.top(this, 12));
-        TextView edit = Ui.button(this, "주소 수정", false, v -> editAddress(x)), close = Ui.button(this, "닫기", false, v -> hideCard());
-        card.addView(route.size() > 1 && x.onMap() ? Ui.equal(this, edit, Ui.button(this, "순서 변경", false, v -> changeRank(x)), close) : Ui.equal(this, edit, close), Ui.top(this, 8));
+        LinearLayout head = Ui.row(this), words = Ui.column(this);
+        head.setGravity(Gravity.TOP);
+        words.setPadding(0, Ui.dp(this, 6), 0, 0);
+        if (rank > 0) words.addView(Ui.text(this, rank == 1 ? "다음 배송지 · 남은 순서 " + route.size() + "곳" : rank + "번째 배송지", 13, Ui.BLUE, true));
+        words.addView(Ui.text(this, x.full(), 17, Ui.INK, true));
+        head.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.plain(this, R.drawable.ic_close, "카드 닫기", Ui.SUB, v -> hideCard()));
+        card.addView(head);
+        if (!x.other.isEmpty()) card.addView(Ui.text(this, x.other, 14, Ui.SUB, false), Ui.top(this, 2));
+        if (x.count > 1) card.addView(Ui.text(this, "이 주소로 " + x.count + "개", 14, Ui.INK, false), Ui.top(this, 2));
+        if (!x.sure) card.addView(Ui.text(this, "보내는분 주소일 수 있어요. 송장을 확인하세요.", 14, Ui.WARN, true), Ui.top(this, 2));
+        if (!x.note.isEmpty()) card.addView(Ui.text(this, x.note, 14, x.state == Store.EXACT ? Ui.SUB : Ui.WARN, false), Ui.top(this, 2));
+        if (x.state == Store.APPROX) card.addView(Ui.text(this, "핀을 길게 눌러 끌면 위치를 옮길 수 있어요.", 14, Ui.SUB, false), Ui.top(this, 2));
+        List<View> acts = new ArrayList<>();
+        acts.add(Ui.menu(this, R.drawable.ic_check, "배송완료", "배송완료", true, v -> done(x)));
+        acts.add(Ui.menu(this, R.drawable.ic_directions, "길 안내", "길 안내", false, v -> navigate(x)));
+        if (x.onMap()) acts.add(Ui.menu(this, R.drawable.ic_satellite, "위성사진", "이곳 위성사진", false, v -> satelliteAt(x)));
+        if (route.size() > 1 && x.onMap()) acts.add(Ui.menu(this, R.drawable.ic_swap, "순서 변경", "순서 변경", false, v -> changeRank(x)));
+        acts.add(Ui.menu(this, R.drawable.ic_edit, "주소 수정", "주소 수정", false, v -> editAddress(x)));
+        LinearLayout row = Ui.equal(this, acts.toArray(new View[0]));
+        for (int i = 1; i < row.getChildCount(); i++) ((LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams()).leftMargin = 0;
+        row.setPadding(0, 0, Ui.dp(this, 10), 0);
+        card.addView(row, Ui.top(this, 6));
         card.setVisibility(View.VISIBLE);
         undo.setVisibility(View.GONE);
     }

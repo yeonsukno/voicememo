@@ -14,6 +14,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -62,6 +63,58 @@ final class Ui {
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setMinHeight(dp(c, 50));
         return e;
+    }
+    static ImageView icon(Context c, int res, int color, int size) {
+        ImageView v = new ImageView(c);
+        v.setImageResource(res);
+        v.setColorFilter(color);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, size), dp(c, size)));
+        return v;
+    }
+    /** 지도 위에 떠 있는 작은 둥근 버튼 */
+    static ImageView round(Context c, int res, String desc, View.OnClickListener l) {
+        ImageView v = icon(c, res, INK, 44);
+        v.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int p = dp(c, 11);
+        v.setPadding(p, p, p, p);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), box(c, Color.WHITE, 0x22000000, 22), null));
+        v.setElevation(dp(c, 3));
+        v.setContentDescription(desc);
+        v.setOnClickListener(l);
+        return v;
+    }
+    /** 테두리 없는 아이콘 버튼 */
+    static ImageView plain(Context c, int res, String desc, int color, View.OnClickListener l) {
+        ImageView v = icon(c, res, color, 44);
+        v.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int p = dp(c, 11);
+        v.setPadding(p, p, p, p);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), null, box(c, Color.WHITE, Color.WHITE, 22)));
+        v.setContentDescription(desc);
+        v.setOnClickListener(l);
+        return v;
+    }
+    /** 아이콘 아래 작은 이름이 붙은 메뉴. strong이면 아이콘을 파란 원에 담는다 */
+    static LinearLayout menu(Context c, int res, String name, String desc, boolean strong, View.OnClickListener l) {
+        LinearLayout v = column(c);
+        v.setGravity(Gravity.CENTER);
+        v.setMinimumHeight(dp(c, 54));
+        ImageView i = icon(c, res, strong ? Color.WHITE : INK, strong ? 32 : 23);
+        if (strong) {
+            i.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            int p = dp(c, 6);
+            i.setPadding(p, p, p, p);
+            i.setBackground(box(c, BLUE, BLUE, 16));
+        }
+        v.addView(i);
+        TextView t = text(c, name, 12, strong ? BLUE : INK, strong);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        v.addView(t);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080), null, box(c, Color.WHITE, Color.WHITE, 10)));
+        v.setContentDescription(desc);
+        v.setOnClickListener(l);
+        return v;
     }
     /** 버튼들을 같은 너비로 한 줄에 */
     static LinearLayout equal(Context c, View... vs) {

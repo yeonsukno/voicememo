@@ -42,7 +42,8 @@ public class ScanActivity extends ComponentActivity {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private Ocr ocr;
     private PreviewView preview;
-    private TextView title, message, again, torch;
+    private TextView title, message, again;
+    private View torch;
     private Camera camera;
     private int added;
     // 아래는 분석 스레드에서만 쓴다
@@ -60,8 +61,8 @@ public class ScanActivity extends ComponentActivity {
         preview.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
         root.addView(preview);
 
-        torch = Ui.button(this, "손전등", false, v -> toggleTorch());
-        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        torch = Ui.round(this, R.drawable.ic_torch, "손전등", v -> toggleTorch());
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.TOP | Gravity.END);
         tp.setMargins(0, Ui.dp(this, 16), Ui.dp(this, 16), 0);
         root.addView(torch, tp);
 

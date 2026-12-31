@@ -46,13 +46,15 @@ public class DeviceTest {
     private static androidx.test.uiautomator.BySelector has(String s) {
         return By.text(java.util.regex.Pattern.compile(".*" + java.util.regex.Pattern.quote(s) + ".*", java.util.regex.Pattern.DOTALL));
     }
-    private void tap(String s) {
+    private void menu(String s) { press(By.desc(s), s); }
+    private void tap(String s) { press(has(s), s); }
+    private void press(androidx.test.uiautomator.BySelector q, String s) {
         // 느린 가상 폰에서 뜨는 시스템 멈춤 안내는 닫고 계속한다
         for (int i = 0; i < 5 && ui.hasObject(By.textContains("System UI isn")); i++) {
             if (ui.hasObject(By.text("Wait"))) ui.findObject(By.text("Wait")).click();
             android.os.SystemClock.sleep(4000);
         }
-        if (!ui.wait(Until.hasObject(has(s)), 8000)) {
+        if (!ui.wait(Until.hasObject(q), 8000)) {
             java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
             try { ui.dumpWindowHierarchy(o); shot("fail"); } catch (Exception ignored) { }
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("text=\"([^\"]+)\"").matcher(o.toString());
@@ -61,7 +63,7 @@ public class DeviceTest {
             Log.i("JRTEST", "screen: " + b);
             assertTrue(s, false);
         }
-        ui.findObject(has(s)).click();
+        ui.findObject(q).click();
     }
     private void open(Class<?> k) { c.startActivity(new Intent(c, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
 
@@ -112,21 +114,21 @@ public class DeviceTest {
         if (!y.onMap()) { y.lat = 37.5173; y.lon = 127.0473; y.state = Store.APPROX; }
         Store.save();
         Thread.sleep(6000);
-        tap("목록");
+        menu("배송 목록");
         shot("3_list");
         tap("군청앞길");
         Thread.sleep(8000);
         shot("4_card");
-        tap("배송완료");
+        menu("배송완료");
         shot("5_done");
         assertEquals(1, Store.all(c).size());
         tap("되돌리기");
         Thread.sleep(1000);
         assertEquals(2, Store.all(c).size());
-        tap("전체 보기");
+        menu("전체 보기");
         Thread.sleep(6000);
         shot("6_fit");
-        tap("송장 스캔");
+        menu("송장 스캔");
         Thread.sleep(6000);
         shot("7_scan");
         tap("지도 보기");
@@ -147,7 +149,7 @@ public class DeviceTest {
         JusoApi.testBody = "{\"results\":{\"common\":{\"errorCode\":\"0\",\"totalCount\":\"2\"},\"juso\":["
             + String.format(one, "용문로 11", "764", "11", "764") + "," + String.format(one, "용문로 12", "765", "12", "765") + "]}}";
         c.getSharedPreferences("app", 0).edit().putString("key", "TEST").commit();
-        tap("입력");
+        menu("주소 입력");
         assertTrue(ui.wait(Until.hasObject(By.clazz("android.widget.EditText")), 5000));
         ui.findObject(By.clazz("android.widget.EditText")).setText("다문리 765");
         assertTrue(ui.wait(Until.hasObject(By.textContains("도로명 후보 ·")), 8000));
@@ -158,7 +160,7 @@ public class DeviceTest {
         JusoApi.testBody = null;
         for (Store.Item k : Store.all(c)) if (k.address.endsWith("용문로 12")) { k.lat = 37.4850; k.lon = 127.5930; k.state = Store.EXACT; }
         Store.save();
-        tap("배송 순서");
+        menu("배송 순서");
         tap("첫 배송지 직접");
         shot("r1_pick");
         tap("학동로 426");
@@ -166,7 +168,7 @@ public class DeviceTest {
         log("picked");
         assertTrue(Store.route(c).get(0).address.endsWith("학동로 426"));
         assertTrue(Store.route(c).get(1).address.endsWith("군청앞길 2"));
-        tap("배송 순서");
+        menu("배송 순서");
         tap("내 위치에서 출발");
         for (int i = 0; i < 20 && !Store.route(c).get(0).address.endsWith("군청앞길 2"); i++) Thread.sleep(1000);
         log("here");
@@ -175,34 +177,34 @@ public class DeviceTest {
         assertEquals(4, Store.route(c).size());
         assertTrue(Store.route(c).get(0).address.endsWith("군청앞길 2"));
         assertTrue(Store.route(c).get(3).address.endsWith("학동로 426"));
-        tap("배송완료");
+        menu("배송완료");
         Thread.sleep(5000);
         shot("r3_next");
         assertEquals(3, Store.route(c).size());
         assertTrue(ui.hasObject(By.textContains("다음 배송지")));
-        tap("순서 변경");
+        menu("순서 변경");
         shot("r4_rank");
         tap("3번째");
         Thread.sleep(1000);
         log("moved");
-        tap("목록");
+        menu("배송 목록");
         shot("r5_list");
         ui.pressBack();
         // 위성사진: 키 없음 → 안내, 틀린 키 → 되돌림, 되는 키 → 시험용 공개 위성 타일(NASA)로 겹침 확인
-        tap("위성");
+        menu("위성사진 보기");
         shot("s1_nokey");
         tap("닫기");
         try { Log.i("JRTEST", "vworld wrong key works=" + Vworld.works("TEST")); } catch (java.io.IOException e) { Log.i("JRTEST", "vworld unreachable " + e); }
         Vworld.satellite = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg";
         Vworld.hybrid = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Reference_Features_15m/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png";
         c.getSharedPreferences("app", 0).edit().putString("vworldKey", "TEST").commit();
-        tap("전체 보기");
-        ui.findObject(By.text("위성")).click();
-        assertTrue(ui.wait(Until.hasObject(By.text("일반지도")), 25000));
+        menu("전체 보기");
+        ui.findObject(By.desc("위성사진 보기")).click();
+        assertTrue(ui.wait(Until.hasObject(By.desc("일반지도 보기")), 25000));
         for (int i = 0; i < 2; i++) { ui.findObject(By.clazz("org.osmdroid.views.MapView")); Thread.sleep(4000); }
         shot("s2_sat");
-        ui.findObject(By.text("일반지도")).click();
-        assertTrue(ui.wait(Until.hasObject(By.text("위성")), 5000));
+        ui.findObject(By.desc("일반지도 보기")).click();
+        assertTrue(ui.wait(Until.hasObject(By.desc("위성사진 보기")), 5000));
         Thread.sleep(3000);
         shot("s3_back");
         c.getSharedPreferences("app", 0).edit().remove("vworldKey").commit();
