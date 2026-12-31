@@ -27,7 +27,7 @@ jobs:
         with:
           tag_name: jibunroad-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: 지번→도로명 (빌드 ${{ github.run_number }})
+          name: 우체국 배송지도 + 지번→도로명 (빌드 ${{ github.run_number }})
           body: 휴대폰에서 아래 JibunRoad.apk를 눌러 다운로드 후 설치하세요.
           make_latest: false
           files: JibunRoad.apk

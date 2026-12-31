@@ -67,6 +67,7 @@ public class DeviceTest {
         ocr.close();
 
         open(MainActivity.class);
+        Thread.sleep(5000);
         shot("1_main");
         open(MapActivity.class);
         shot("2_empty");
