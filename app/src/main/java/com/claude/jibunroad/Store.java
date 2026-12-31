@@ -18,6 +18,7 @@ final class Store {
         String other = "";   // 도로명으로 찍었으면 지번, 지번으로 찍었으면 도로명
         double lat, lon;
         int state = PENDING, count = 1;
+        int order;           // 배송 순서. 0이면 아직 안 정함
         boolean sure = true;
         boolean onMap() { return state == EXACT || state == APPROX; }
         String full() { return address + (detail.isEmpty() ? "" : " " + detail); }
@@ -45,11 +46,24 @@ final class Store {
                     x.state = o.optInt("state");
                     x.count = o.optInt("count", 1);
                     x.sure = o.optBoolean("sure", true);
+                    x.order = o.optInt("order");
                     items.add(x);
                 }
             } catch (JSONException ignored) { }
         }
         return new ArrayList<>(items);
+    }
+    /** 순서가 정해진 배송지를 순서대로 */
+    static synchronized List<Item> route(Context c) {
+        List<Item> l = new ArrayList<>();
+        for (Item x : all(c)) if (x.order > 0 && x.onMap()) l.add(x);
+        java.util.Collections.sort(l, (a, b) -> Integer.compare(a.order, b.order));
+        return l;
+    }
+    /** 이 순서로 정한다. 목록에 없는 배송지는 순서 없음이 된다 */
+    static synchronized void setRoute(Context c, List<Item> l) {
+        for (Item x : all(c)) x.order = l.indexOf(x) + 1;
+        save();
     }
     static synchronized Item find(Context c, String address, String detail) {
         for (Item x : all(c)) if (x.address.equals(address) && x.detail.equals(detail)) return x;
@@ -81,7 +95,7 @@ final class Store {
         try {
             for (Item x : items) a.put(new JSONObject().put("id", x.id).put("address", x.address).put("number", x.number)
                 .put("detail", x.detail).put("note", x.note).put("other", x.other).put("lat", x.lat).put("lon", x.lon)
-                .put("state", x.state).put("count", x.count).put("sure", x.sure));
+                .put("state", x.state).put("count", x.count).put("sure", x.sure).put("order", x.order));
         } catch (JSONException ignored) { return; }
         app.getSharedPreferences("delivery", Context.MODE_PRIVATE).edit().putString("items", a.toString()).apply();
     }

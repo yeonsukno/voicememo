@@ -16,8 +16,11 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
+import android.location.Location;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.view.View;
@@ -38,11 +41,13 @@ import org.osmdroid.views.CustomZoomButtonsController;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.CopyrightOverlay;
 import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.Polyline;
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,6 +63,7 @@ public class MapActivity extends Activity {
     private LinearLayout card;
     private Store.Item open;
     private boolean fitted;
+    private Runnable afterPermission;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -119,6 +125,9 @@ public class MapActivity extends Activity {
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         fp.setMargins(Ui.dp(this, 12), Ui.dp(this, 12), 0, 0);
         area.addView(fit, fp);
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        rp.setMargins(0, Ui.dp(this, 12), 0, 0);
+        area.addView(Ui.button(this, "배송 순서", false, v -> planRoute()), rp);
 
         LinearLayout bottom = Ui.column(this);
         undo = Ui.button(this, "", false, null);
@@ -166,12 +175,25 @@ public class MapActivity extends Activity {
         title.setText(all.isEmpty() ? "우체국 배송지도" : "남은 " + parcels + "개" + (off > 0 ? " · 지도에 없음 " + off : ""));
         map.getOverlays().clear();
         map.getOverlays().add(new CopyrightOverlay(this));
+        List<Store.Item> route = Store.route(this);
+        if (route.size() > 1) {
+            Polyline way = new Polyline(map);
+            for (Store.Item x : route) way.addPoint(new GeoPoint(x.lat, x.lon));
+            way.getOutlinePaint().setColor(0x9914509B);
+            way.getOutlinePaint().setStrokeWidth(Ui.dp(this, 3));
+            way.setInfoWindow(null);
+            map.getOverlays().add(way);
+        }
         if (me != null) map.getOverlays().add(me);
-        for (Store.Item x : all) if (x.onMap()) {
+        // 다음에 갈 핀이 맨 위에 보이게 뒤 순서부터 그린다
+        List<Store.Item> draw = new ArrayList<>(all);
+        draw.removeAll(route);
+        for (int i = route.size() - 1; i >= 0; i--) draw.add(route.get(i));
+        for (Store.Item x : draw) if (x.onMap()) {
             Marker m = new Marker(map);
             m.setPosition(new GeoPoint(x.lat, x.lon));
             m.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
-            m.setIcon(new BitmapDrawable(getResources(), pin(x)));
+            m.setIcon(new BitmapDrawable(getResources(), pin(x, route.indexOf(x) + 1)));
             m.setInfoWindow(null);
             m.setTitle(x.full());
             m.setOnMarkerClickListener((k, v) -> { showCard(x); return true; });
@@ -196,8 +218,8 @@ public class MapActivity extends Activity {
         map.invalidate();
         if (!fitted && !all.isEmpty()) map.post(this::fit);
     }
-    private Bitmap pin(Store.Item x) {
-        String s = x.number + (x.count > 1 ? " ×" + x.count : "");
+    private Bitmap pin(Store.Item x, int rank) {
+        String s = (rank > 0 ? rank + "번 · " : "") + x.number + (x.count > 1 ? " ×" + x.count : "");
         float d = getResources().getDisplayMetrics().density;
         Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
         t.setTextSize(15 * d);
@@ -220,7 +242,7 @@ public class MapActivity extends Activity {
         line.setStrokeWidth(3 * d);
         c.drawPath(path, line);
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setColor(x.state == Store.EXACT && x.sure ? Ui.RED : Ui.WARN);
+        fill.setColor(x.state != Store.EXACT || !x.sure ? Ui.WARN : rank == 1 ? Ui.BLUE : Ui.RED);
         c.drawPath(path, fill);
         c.drawText(s, e + (w - t.measureText(s)) / 2, e + h / 2 - (t.ascent() + t.descent()) / 2, t);
         return b;
@@ -258,13 +280,122 @@ public class MapActivity extends Activity {
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req != REQ_LOCATION) return;
-        if (hasLocation()) myLocation(); else toast("정확한 위치 권한이 있어야 내 위치를 볼 수 있어요");
+        Runnable next = afterPermission;
+        afterPermission = null;
+        if (hasLocation() && next != null) next.run();
+        else if (next != null) { toast("위치 권한이 없어 첫 배송지를 골라 주세요."); pickFirst(); }
+        else if (hasLocation()) myLocation(); else toast("정확한 위치 권한이 있어야 내 위치를 볼 수 있어요");
+    }
+
+    // ---------- 배송 순서 ----------
+    private List<Store.Item> stops() {
+        List<Store.Item> l = new ArrayList<>();
+        for (Store.Item x : Store.all(this)) if (x.onMap()) l.add(x);
+        return l;
+    }
+    private void planRoute() {
+        List<Store.Item> l = stops();
+        if (l.size() < 2) { toast("지도에 배송지가 2곳 이상 있어야 해요"); return; }
+        hideCard();
+        List<String> s = new ArrayList<>(Arrays.asList("내 위치에서 출발", "내 위치에서 출발해 돌아오기", "첫 배송지 직접 고르기"));
+        if (!Store.route(this).isEmpty()) s.add("순서 지우기");
+        new AlertDialog.Builder(this).setTitle("배송 순서 정하기").setItems(s.toArray(new String[0]), (d, i) -> {
+            if (i < 2) fromHere(i == 1);
+            else if (i == 2) pickFirst();
+            else { Store.setRoute(this, new ArrayList<>()); refresh(); }
+        }).setNegativeButton("취소", null).show();
+    }
+    private void pickFirst() {
+        List<Store.Item> l = stops();
+        String[] s = new String[l.size()];
+        for (int i = 0; i < s.length; i++) s[i] = l.get(i).full();
+        new AlertDialog.Builder(this).setTitle("첫 배송지").setItems(s, (d, i) -> compute(null, l.get(i), false)).setNegativeButton("취소", null).show();
+    }
+    private void fromHere(boolean back) {
+        if (!hasLocation()) {
+            afterPermission = () -> fromHere(back);
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            return;
+        }
+        if (me == null) { addMe(); refresh(); }
+        double[] at = here();
+        if (at != null) { compute(at, null, back); return; }
+        toast("내 위치를 찾는 중이에요");
+        long until = SystemClock.elapsedRealtime() + 12000;
+        map.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (isDestroyed()) return;
+                double[] p = here();
+                if (p != null) compute(p, null, back);
+                else if (SystemClock.elapsedRealtime() < until) map.postDelayed(this, 500);
+                else { toast("내 위치를 못 찾았어요. 첫 배송지를 골라 주세요."); pickFirst(); }
+            }
+        }, 500);
+    }
+    /** 지금 위치. 없으면 10분 안에 잡힌 마지막 위치 */
+    private double[] here() {
+        if (me != null && me.getMyLocation() != null) return new double[]{me.getMyLocation().getLatitude(), me.getMyLocation().getLongitude()};
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        try {
+            if (lm != null) for (String p : lm.getProviders(true)) {
+                Location k = lm.getLastKnownLocation(p);
+                if (k != null && SystemClock.elapsedRealtimeNanos() - k.getElapsedRealtimeNanos() < 600_000_000_000L) return new double[]{k.getLatitude(), k.getLongitude()};
+            }
+        } catch (SecurityException ignored) { }
+        return null;
+    }
+    /** start가 없으면 first에서 시작한다 */
+    private void compute(double[] start, Store.Item first, boolean back) {
+        List<Store.Item> l = stops();
+        if (first != null) { l.remove(first); l.add(0, first); }
+        List<double[]> pts = new ArrayList<>();
+        if (start != null) pts.add(start);
+        for (Store.Item x : l) pts.add(new double[]{x.lat, x.lon});
+        toast("가까운 순서를 계산하는 중이에요");
+        work.execute(() -> {
+            int[] p = Route.order(pts.toArray(new double[0][]), back);
+            List<Store.Item> route = new ArrayList<>();
+            for (int i : p) if (start == null) route.add(l.get(i)); else if (i > 0) route.add(l.get(i - 1));
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                Store.setRoute(this, route);
+                refresh();
+                fit();
+                int off = 0;
+                for (Store.Item x : Store.all(this)) if (!x.onMap()) off++;
+                List<Store.Item> now = Store.route(this);
+                if (!now.isEmpty()) showCard(now.get(0));
+                if (off > 0) toast("위치를 못 찾은 " + off + "곳은 순서에서 빠졌어요");
+            });
+        });
+    }
+    private void changeRank(Store.Item x) {
+        List<Store.Item> route = Store.route(this);
+        route.remove(x);
+        String[] s = new String[route.size() + 1];
+        for (int i = 0; i < s.length; i++) s[i] = (i + 1) + "번째" + (i == 0 ? " (다음에 바로)" : " · " + route.get(i - 1).address.replaceFirst("^.*(?:시|군|구) ", "") + " 다음");
+        new AlertDialog.Builder(this).setTitle("몇 번째로 갈까요?").setItems(s, (d, i) -> {
+            if (!Store.has(x)) return;
+            route.add(i, x);
+            Store.setRoute(this, route);
+            refresh();
+            showCard(x);
+        }).setNegativeButton("취소", null).show();
+    }
+    private void goTo(Store.Item x) {
+        showCard(x);
+        if (!x.onMap()) return;
+        if (map.getZoomLevelDouble() < 16) map.getController().setZoom(16.0);
+        map.getController().animateTo(new GeoPoint(x.lat, x.lon));
     }
 
     // ---------- 핀 카드 ----------
     private void showCard(Store.Item x) {
         open = x;
         card.removeAllViews();
+        List<Store.Item> route = Store.route(this);
+        int rank = route.indexOf(x) + 1;
+        if (rank > 0) card.addView(Ui.text(this, rank == 1 ? "다음 배송지 · 남은 순서 " + route.size() + "곳" : rank + "번째 배송지", 15, Ui.BLUE, true));
         card.addView(Ui.text(this, x.full(), 19, Ui.INK, true));
         if (!x.other.isEmpty()) card.addView(Ui.text(this, x.other, 15, Ui.SUB, false), Ui.top(this, 4));
         if (x.count > 1) card.addView(Ui.text(this, "이 주소로 " + x.count + "개", 16, Ui.INK, false), Ui.top(this, 4));
@@ -272,18 +403,22 @@ public class MapActivity extends Activity {
         if (!x.note.isEmpty()) card.addView(Ui.text(this, x.note, 15, x.state == Store.EXACT ? Ui.SUB : Ui.WARN, false), Ui.top(this, 4));
         if (x.state == Store.APPROX) card.addView(Ui.text(this, "핀을 길게 눌러 끌면 위치를 옮길 수 있어요.", 15, Ui.SUB, false), Ui.top(this, 4));
         card.addView(Ui.equal(this, Ui.button(this, "배송완료", true, v -> done(x)), Ui.button(this, "길 안내", false, v -> navigate(x))), Ui.top(this, 12));
-        card.addView(Ui.equal(this, Ui.button(this, "주소 수정", false, v -> editAddress(x)), Ui.button(this, "닫기", false, v -> hideCard())), Ui.top(this, 8));
+        TextView edit = Ui.button(this, "주소 수정", false, v -> editAddress(x)), close = Ui.button(this, "닫기", false, v -> hideCard());
+        card.addView(route.size() > 1 && x.onMap() ? Ui.equal(this, edit, Ui.button(this, "순서 변경", false, v -> changeRank(x)), close) : Ui.equal(this, edit, close), Ui.top(this, 8));
         card.setVisibility(View.VISIBLE);
         undo.setVisibility(View.GONE);
     }
     private void hideCard() { open = null; card.setVisibility(View.GONE); }
     private void done(Store.Item x) {
+        boolean routed = Store.route(this).contains(x);
         Store.remove(x);
         hideCard();
         refresh();
+        List<Store.Item> left = Store.route(this);
+        if (routed && !left.isEmpty()) goTo(left.get(0));
         undo.setText("배송완료 · " + x.address.substring(x.address.lastIndexOf(' ', Math.max(0, x.address.lastIndexOf(' ') - 1)) + 1) + "   되돌리기");
         undo.setVisibility(View.VISIBLE);
-        undo.setOnClickListener(v -> { Store.restore(x); undo.setVisibility(View.GONE); refresh(); });
+        undo.setOnClickListener(v -> { Store.restore(x); hideCard(); undo.setVisibility(View.GONE); refresh(); });
         Object tag = new Object();
         undo.setTag(tag);
         undo.postDelayed(() -> { if (undo.getTag() == tag) undo.setVisibility(View.GONE); }, 7000);
@@ -313,23 +448,20 @@ public class MapActivity extends Activity {
 
     // ---------- 목록·입력·설정 ----------
     private void showList() {
-        List<Store.Item> all = Store.all(this);
+        List<Store.Item> route = Store.route(this), all = new ArrayList<>(route);
+        for (Store.Item x : Store.all(this)) if (!route.contains(x)) all.add(x);
         if (all.isEmpty()) { toast("등록된 배송지가 없어요"); return; }
         String[] s = new String[all.size()];
         for (int i = 0; i < s.length; i++) {
             Store.Item x = all.get(i);
             String st = x.state == Store.PENDING ? "\n위치 찾는 중" : x.state == Store.MISSING ? "\n위치를 못 찾음 · 눌러서 주소 확인" : x.state == Store.APPROX || !x.sure ? "\n확인 필요" : "";
-            s[i] = x.full() + (x.count > 1 ? " (" + x.count + "개)" : "") + st;
+            s[i] = (i < route.size() ? (i + 1) + "번 · " : "") + x.full() + (x.count > 1 ? " (" + x.count + "개)" : "") + st;
         }
         new AlertDialog.Builder(this).setTitle("배송할 곳 " + s.length)
             .setItems(s, (d, i) -> {
                 Store.Item x = all.get(i);
                 if (!Store.has(x)) return;
-                showCard(x);
-                if (x.onMap()) {
-                    if (map.getZoomLevelDouble() < 16) map.getController().setZoom(16.0);
-                    map.getController().animateTo(new GeoPoint(x.lat, x.lon));
-                }
+                goTo(x);
             }).setNegativeButton("닫기", null).show();
     }
     /** 잘못 들을 수 있으므로 확인한 뒤에 추가한다 */
@@ -381,6 +513,7 @@ public class MapActivity extends Activity {
         x.sure = true;
         x.note = "";
         x.other = "";
+        x.order = 0;
         x.state = Store.PENDING;
         Store.save();
         Locator.locate(this, x);

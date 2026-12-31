@@ -61,6 +61,11 @@ public class DeviceTest {
     }
     private void open(Class<?> k) { c.startActivity(new Intent(c, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
 
+    private void log(String s) {
+        StringBuilder b = new StringBuilder("route " + s + ":");
+        for (Store.Item x : Store.route(c)) b.append(" > ").append(x.address.replaceFirst(".* (\\S+ \\S+)$", "$1"));
+        Log.i("JRTEST", b.toString());
+    }
     @Test public void all() throws Exception {
         Ocr ocr = new Ocr();
         LabelReader.Found a = read(ocr, "label_a.jpg"), b = read(ocr, "label_b.jpg");
@@ -147,6 +152,38 @@ public class DeviceTest {
         Thread.sleep(2000);
         assertNotNull(Store.find(c, "경기도 양평군 용문면 용문로 12", ""));
         JusoApi.testBody = null;
+        for (Store.Item k : Store.all(c)) if (k.address.endsWith("용문로 12")) { k.lat = 37.4850; k.lon = 127.5930; k.state = Store.EXACT; }
+        Store.save();
+        tap("배송 순서");
+        tap("첫 배송지 직접");
+        shot("r1_pick");
+        tap("학동로 426");
+        Thread.sleep(6000);
+        log("picked");
+        assertTrue(Store.route(c).get(0).address.endsWith("학동로 426"));
+        assertTrue(Store.route(c).get(1).address.endsWith("군청앞길 2"));
+        tap("배송 순서");
+        tap("내 위치에서 출발");
+        for (int i = 0; i < 20 && !Store.route(c).get(0).address.endsWith("군청앞길 2"); i++) Thread.sleep(1000);
+        log("here");
+        Thread.sleep(5000);
+        shot("r2_route");
+        assertEquals(4, Store.route(c).size());
+        assertTrue(Store.route(c).get(0).address.endsWith("군청앞길 2"));
+        assertTrue(Store.route(c).get(3).address.endsWith("학동로 426"));
+        tap("배송완료");
+        Thread.sleep(5000);
+        shot("r3_next");
+        assertEquals(3, Store.route(c).size());
+        assertTrue(ui.hasObject(By.textContains("다음 배송지")));
+        tap("순서 변경");
+        shot("r4_rank");
+        tap("3번째");
+        Thread.sleep(1000);
+        log("moved");
+        tap("목록");
+        shot("r5_list");
+        ui.pressBack();
         c.getSharedPreferences("app", 0).edit().remove("key").commit();
         open(MainActivity.class);
         assertTrue(ui.wait(Until.hasObject(By.clazz("android.widget.EditText")), 8000));
