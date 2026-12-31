@@ -43,6 +43,11 @@ public class DeviceTest {
         ui.takeScreenshot(new File(c.getFilesDir(), n + ".png"));
     }
     private void tap(String s) {
+        // 느린 가상 폰에서 뜨는 시스템 멈춤 안내는 닫고 계속한다
+        for (int i = 0; i < 5 && ui.hasObject(By.textContains("System UI isn")); i++) {
+            if (ui.hasObject(By.text("Wait"))) ui.findObject(By.text("Wait")).click();
+            android.os.SystemClock.sleep(4000);
+        }
         if (!ui.wait(Until.hasObject(By.textContains(s)), 8000)) {
             java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
             try { ui.dumpWindowHierarchy(o); shot("fail"); } catch (Exception ignored) { }

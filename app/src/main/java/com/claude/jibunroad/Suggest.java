@@ -86,7 +86,7 @@ final class Suggest {
         if (f == null) return why + "건물번호나 번지까지 입력하면 후보가 나와요.";
         try { byPhone(f, out); }
         catch (IOException e) { return why + "후보를 불러오지 못했어요. 잠시 뒤 다시 입력해 보세요."; }
-        return why + (out.isEmpty() ? "도로명 후보를 못 찾았어요. 승인키를 넣으면 더 잘 찾아요."
+        return why + (out.isEmpty() ? "이 주소는 승인키가 있어야 도로명 후보를 찾을 수 있어요. 무료 ‘검색API’ 승인키를 넣어 주세요."
                                     : "승인키 없이 찾은 후보예요. 실제 주소와 다를 수 있으니 확인하세요.");
     }
     /** 승인키가 없을 때: 폰의 위치 찾기로 그 자리의 도로명주소를 알아본다 */
