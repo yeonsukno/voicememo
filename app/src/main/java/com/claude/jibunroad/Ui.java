@@ -33,6 +33,7 @@ final class Ui {
         g.setStroke(dp(c, 1), stroke);
         return g;
     }
+    static RippleDrawable press(Context c) { return new RippleDrawable(ColorStateList.valueOf(0x33808080), box(c, Color.WHITE, LINE, 10), null); }
     static TextView text(Context c, String s, int sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);

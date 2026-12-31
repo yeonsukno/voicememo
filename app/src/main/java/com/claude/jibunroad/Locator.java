@@ -93,7 +93,7 @@ final class Locator {
         if (x.state == Store.EXACT && !checked && !x.note.isEmpty()) x.state = Store.APPROX;
     }
     /** 구글 위치 찾기는 가끔 시간 초과로 실패하므로 몇 번 다시 해 본다 */
-    private static List<Address> geocode(Context c, String address) throws IOException {
+    static List<Address> geocode(Context c, String address) throws IOException {
         for (int n = 1; ; n++) {
             try { return new Geocoder(c, Locale.KOREA).getFromLocationName(address, 5); }
             catch (IOException e) {
@@ -103,7 +103,7 @@ final class Locator {
         }
     }
     /** 결과가 정말 그 도로명·건물번호(또는 동·지번)인지 */
-    private static boolean matches(String want, Address a) {
+    static boolean matches(String want, Address a) {
         String[] w = want.split(" ");
         if (w.length < 2) return false;
         String tail = w[w.length - 2] + w[w.length - 1];

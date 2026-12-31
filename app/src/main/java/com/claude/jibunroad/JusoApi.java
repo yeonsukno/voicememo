@@ -22,6 +22,7 @@ final class JusoApi {
         boolean mountain;
         int main, sub;
 
+        String number() { return buildMain + (buildSub > 0 ? "-" + buildSub : ""); }
         boolean sameLot(JibunExtractor.Jibun j) {
             String legal = j.dong.replaceFirst("\\d{1,2}동$", "동");
             String all = jibun + " " + related;
@@ -49,6 +50,14 @@ final class JusoApi {
 
     static Result lookup(String key, String query) throws Exception {
         List<JibunExtractor.Jibun> parsed = JibunExtractor.extract(query);
+        LabelReader.Found f = LabelReader.parse(query);
+        if (f != null && f.road) {
+            Result r = new Result();
+            r.list.addAll(road(key, f.address));
+            r.exact = !r.list.isEmpty();
+            r.total = r.list.size();
+            return r.exact ? r : search(key, f.address, false);
+        }
         if (parsed.isEmpty()) return search(key, query, false);
         JibunExtractor.Jibun j = parsed.get(0);
         Result near = null;
@@ -70,6 +79,21 @@ final class JusoApi {
         return near == null ? new Result() : near;
     }
 
+    /** 입력 중인 주소의 후보. 번호까지 똑같은 것을 맨 앞에 둔다 */
+    static List<Addr> candidates(String key, String typed) throws Exception {
+        LabelReader.Found f = LabelReader.parse(typed);
+        List<JibunExtractor.Jibun> j = JibunExtractor.extract(typed);
+        List<Addr> all, first = new ArrayList<>(), rest = new ArrayList<>();
+        if (f != null && !f.road && !j.isEmpty()) {
+            all = lookup(key, f.address).list;
+            for (Addr a : all) (a.sameLot(j.get(0)) ? first : rest).add(a);
+        } else {
+            all = search(key, f != null ? f.address : typed, false).list;
+            for (Addr a : all) (f != null && f.address.endsWith(" " + a.roadName + " " + a.number()) ? first : rest).add(a);
+        }
+        first.addAll(rest);
+        return first;
+    }
     /** 도로명주소로 찾아 도로명과 건물번호가 똑같은 것만 남긴다 */
     static List<Addr> road(String key, String address) throws Exception {
         String[] w = address.trim().split(" ");
@@ -78,7 +102,7 @@ final class JusoApi {
         if (name.equals("지하") && w.length > 2) name = w[w.length - 3];
         List<Addr> out = new ArrayList<>();
         for (Addr a : search(key, address, false).list)
-            if (a.roadName.equals(name) && num.equals(a.buildMain + (a.buildSub > 0 ? "-" + a.buildSub : ""))) out.add(a);
+            if (a.roadName.equals(name) && num.equals(a.number())) out.add(a);
         return out;
     }
     /** 건물 출입구의 위도·경도. 없으면 null */
@@ -144,7 +168,10 @@ final class JusoApi {
         throw new ApiException(common.optString("errorMessage", "주소 서버 오류") + " (" + code + ")", badKey);
     }
 
+    static String testBody;   // 기기 시험에서 서버 대신 쓰는 응답
+
     private static String get(String url) throws IOException {
+        if (testBody != null) return testBody;
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);

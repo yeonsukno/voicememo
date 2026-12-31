@@ -69,6 +69,12 @@ public class DeviceTest {
         assertEquals("서울특별시 강남구 삼성동 16-1", j.address);
         assertTrue(j.sure);
         ocr.close();
+        for (String s : new String[]{"서울특별시 강남구 삼성동 16-1", "양평군 용문면 다문리 763"})
+            for (android.location.Address k : Locator.geocode(c, s)) {
+                Log.i("JRTEST", "forward " + s + " -> " + k.getAddressLine(0));
+                for (android.location.Address n : new android.location.Geocoder(c, java.util.Locale.KOREA).getFromLocation(k.getLatitude(), k.getLongitude(), 5))
+                    Log.i("JRTEST", "  reverse " + n.getAddressLine(0) + " " + n.getPostalCode());
+            }
         for (String s : new String[]{"서울특별시 강남구 삼성동 16-1", "경기도 양평군 양평읍 양근리 448-9", "양평군 용문면 다문리 763", "양평군 용문면 신점리 산 99-1"}) {
             Store.Item t = Store.add(c, LabelReader.parse(s));
             Locator.locate(c, t);
@@ -117,11 +123,32 @@ public class DeviceTest {
                 .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED))
                 if (k instanceof MapActivity) ((MapActivity) k).heard(java.util.Arrays.asList("용문면 다문리 칠백육십삼"));
         });
-        shot("9_voice");
-        tap("지도에 추가");
-        Thread.sleep(8000);
+        Thread.sleep(9000);
+        shot("9_nokey");
+        tap("그대로 추가");
+        Thread.sleep(4000);
         assertNotNull(Store.find(c, "경기도 양평군 용문면 다문리 763", ""));
-        shot("a_added");
+        // 승인키가 있을 때의 후보 (서버 응답은 시험용)
+        String one = "{\"roadAddr\":\"경기도 양평군 용문면 %s (다문리)\",\"jibunAddr\":\"경기도 양평군 용문면 다문리 %s\",\"zipNo\":\"12519\",\"bdNm\":\"\",\"relJibun\":\"\",\"rn\":\"용문로\",\"buldMnnm\":\"%s\",\"buldSlno\":\"0\",\"lnbrMnnm\":\"%s\",\"lnbrSlno\":\"0\",\"mtYn\":\"0\"}";
+        JusoApi.testBody = "{\"results\":{\"common\":{\"errorCode\":\"0\",\"totalCount\":\"2\"},\"juso\":["
+            + String.format(one, "용문로 11", "764", "11", "764") + "," + String.format(one, "용문로 12", "765", "12", "765") + "]}}";
+        c.getSharedPreferences("app", 0).edit().putString("key", "TEST").commit();
+        tap("입력");
+        assertTrue(ui.wait(Until.hasObject(By.clazz("android.widget.EditText")), 5000));
+        ui.findObject(By.clazz("android.widget.EditText")).setText("다문리 765");
+        assertTrue(ui.wait(Until.hasObject(By.textContains("도로명 후보 ·")), 8000));
+        shot("a_key");
+        tap("용문로 12");
+        Thread.sleep(2000);
+        assertNotNull(Store.find(c, "경기도 양평군 용문면 용문로 12", ""));
+        JusoApi.testBody = null;
+        c.getSharedPreferences("app", 0).edit().remove("key").commit();
+        open(MainActivity.class);
+        assertTrue(ui.wait(Until.hasObject(By.clazz("android.widget.EditText")), 8000));
+        ui.findObject(By.clazz("android.widget.EditText")).setText("서울 강남구 삼성동 16-1");
+        Thread.sleep(9000);
+        shot("b_main");
+        if (ui.hasObject(By.textContains("도로명 후보 ·"))) { tap("학동로 426"); shot("c_picked"); }
         android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0);
         Log.i("JRTEST", "speech app " + (r == null ? "none" : r.activityInfo.packageName));
     }

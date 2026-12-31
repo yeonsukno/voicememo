@@ -21,9 +21,11 @@ import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -334,38 +336,55 @@ public class MapActivity extends Activity {
     void heard(List<String> said) {
         LabelReader.Found f = Ui.heard(this, said);
         String s = f != null ? f.address + (f.detail.isEmpty() ? "" : " " + f.detail) : said == null || said.isEmpty() ? "" : said.get(0);
-        EditText e = Ui.field(this, "도로명 또는 지번 주소", s);
-        TextView info = Ui.text(this, f != null ? "번호가 맞는지 확인하세요." : Store.region(this).isEmpty()
-            ? "주소로 알아듣지 못했어요. 처음에는 시·군부터 말해 주세요." : "주소로 알아듣지 못했어요. 고치거나 다시 말해 주세요.", 15, f != null ? Ui.SUB : Ui.WARN, false);
-        new AlertDialog.Builder(this).setTitle("이 주소가 맞나요?").setView(Ui.pad(this, info, e))
-            .setPositiveButton("지도에 추가", (d, w) -> {
-                LabelReader.Found g = Speech.parse(e.getText().toString(), Store.region(this));
-                if (g == null) { toast("시·군부터 건물번호나 번지까지 필요해요. 예: 양평군 용문면 광탄리 123-4"); return; }
-                g.sure = true;
-                add(g);
-            })
-            .setNeutralButton("다시 말하기", (d, w) -> Ui.listen(this, REQ_VOICE))
-            .setNegativeButton("취소", null).show();
+        ask(null, "이 주소가 맞나요?", s, f != null ? "번호가 맞는지 확인하세요." : Store.region(this).isEmpty()
+            ? "주소로 알아듣지 못했어요. 처음에는 시·군부터 말해 주세요." : "주소로 알아듣지 못했어요. 고치거나 다시 말해 주세요.", true);
     }
     private void editAddress(Store.Item x) {
-        EditText e = Ui.field(this, "도로명 또는 지번 주소", x == null ? "" : x.full());
-        new AlertDialog.Builder(this).setTitle(x == null ? "주소 직접 입력" : "주소 수정").setView(Ui.pad(this, e))
-            .setPositiveButton(x == null ? "추가" : "저장", (d, w) -> {
+        ask(x, x == null ? "주소 입력" : "주소 수정", x == null ? "" : x.full(), "도로명이나 지번을 입력하면 후보가 나와요.", false);
+    }
+    /** 주소 입력 창. 후보를 누르거나 입력한 그대로 쓴다 */
+    private void ask(Store.Item x, String title, String start, String info, boolean voice) {
+        EditText e = Ui.field(this, "도로명 또는 지번 주소", start);
+        LinearLayout list = Ui.column(this);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(Ui.pad(this, Ui.text(this, info, 15, Ui.SUB, false), e, list));
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setView(sv)
+            .setPositiveButton(x == null ? "그대로 추가" : "그대로 저장", (d, w) -> {
                 LabelReader.Found f = Speech.parse(e.getText().toString(), Store.region(this));
                 if (f == null) { toast("시·군부터 건물번호나 번지까지 넣어 주세요. 예: 양평군 용문면 광탄리 123-4"); return; }
-                f.sure = true;
-                if (x == null) { add(f); return; }
-                x.address = f.address;
-                x.number = f.number;
-                x.detail = f.detail;
-                x.sure = true;
-                x.note = "";
-                x.other = "";
-                x.state = Store.PENDING;
-                Store.save();
-                Locator.locate(this, x);
-                refresh();
-            }).setNegativeButton("취소", null).show();
+                use(x, f);
+            }).setNegativeButton("취소", null);
+        if (voice) b.setNeutralButton("다시 말하기", (d, w) -> Ui.listen(this, REQ_VOICE));
+        AlertDialog dialog = b.create();
+        Suggest s = new Suggest(this, e, list, a -> {
+            LabelReader.Found f = LabelReader.parse(a.road);
+            if (f == null) { toast("이 주소는 쓸 수 없어요. 직접 입력해 주세요."); return; }
+            // 입력한 동·호수는 살린다
+            LabelReader.Found typed = Speech.parse(e.getText().toString(), Store.region(this));
+            f.detail = typed == null ? "" : typed.detail;
+            dialog.dismiss();
+            use(x, f);
+        });
+        dialog.setOnDismissListener(d -> s.clear());
+        if (dialog.getWindow() != null) dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            | (start.isEmpty() ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE : WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN));
+        if (start.isEmpty()) e.requestFocus();
+        dialog.show();
+    }
+    private void use(Store.Item x, LabelReader.Found f) {
+        f.sure = true;
+        if (x == null) { add(f); return; }
+        if (!Store.has(x)) return;
+        x.address = f.address;
+        x.number = f.number;
+        x.detail = f.detail;
+        x.sure = true;
+        x.note = "";
+        x.other = "";
+        x.state = Store.PENDING;
+        Store.save();
+        Locator.locate(this, x);
+        refresh();
     }
     private void add(LabelReader.Found f) {
         Store.Item old = Store.find(this, f.address, f.detail);

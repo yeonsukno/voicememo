@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private LinearLayout cards;
     private View keyNotice;
     private EditText input;
+    private Suggest suggest;
     private final List<Card> cardList = new ArrayList<>();
 
     @Override protected void onCreate(Bundle b) {
@@ -136,7 +137,7 @@ public class MainActivity extends Activity {
         body.addView(btns);
 
         LinearLayout typed = row();
-        input = field("지번주소 직접 입력");
+        input = field("지번·도로명 입력");
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setOnEditorActionListener((v, a, e) -> { typedSearch(); return true; });
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, -2, 1);
@@ -151,6 +152,17 @@ public class MainActivity extends Activity {
         ml.leftMargin = dp(8);
         typed.addView(mic, ml);
         body.addView(typed, margin(0, 10, 0, 0));
+        LinearLayout options = column();
+        body.addView(options);
+        suggest = new Suggest(this, input, options, a -> {
+            suggest.setText(a.road);
+            startTyped("고른 주소예요.");
+            JusoApi.Result r = new JusoApi.Result();
+            r.list.add(a);
+            r.exact = true;
+            r.total = 1;
+            show(newCard(a.jibun.isEmpty() ? a.road : a.jibun), r);
+        });
 
         preview = new ImageView(this);
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -205,7 +217,7 @@ public class MainActivity extends Activity {
             List<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (said == null || said.isEmpty()) return;
             LabelReader.Found f = Ui.heard(this, said);
-            input.setText(f != null ? f.address : Speech.normalize(said.get(0)));
+            suggest.setText(f != null ? f.address : Speech.normalize(said.get(0)));
             typedSearch();
         } else if (req == REQ_CAMERA && photoUri != null) process(photoUri);
         else if (req == REQ_GALLERY && data != null && data.getData() != null) process(data.getData());
@@ -276,20 +288,25 @@ public class MainActivity extends Activity {
     private void typedSearch() {
         String q = input.getText().toString().trim();
         if (q.isEmpty()) return;
+        suggest.clear();
+        startTyped("입력한 주소의 변환 결과예요.");
+        addCard(q);
+    }
+    private void startTyped(String message) {
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
         job++;
         clearCards();
         preview.setVisibility(View.GONE);
         showText.setVisibility(View.GONE);
-        status.setText("입력한 주소의 변환 결과예요.");
-        addCard(q);
+        status.setText(message);
     }
     private void clearCards() {
         cards.removeAllViews();
         cardList.clear();
         copyAll.setVisibility(View.GONE);
     }
-    private void addCard(String q) {
+    private void addCard(String q) { search(newCard(q)); }
+    private Card newCard(String q) {
         Card c = new Card();
         c.query = q;
         c.box = column();
@@ -309,7 +326,7 @@ public class MainActivity extends Activity {
         c.box.addView(c.result);
         cards.addView(c.box, margin(0, 12, 0, 0));
         cardList.add(c);
-        search(c);
+        return c;
     }
     private void editCard(Card c) {
         EditText e = field("지번주소");
@@ -361,8 +378,8 @@ public class MainActivity extends Activity {
             return;
         }
         c.result.removeAllViews();
-        if (!r.exact) c.result.addView(text("지번이 똑같은 결과는 없고, 비슷한 주소예요.", 15, WARN, true));
-        else if (r.list.size() > 1) c.result.addView(text("이 지번에 해당하는 주소가 " + r.list.size() + "개예요. 맞는 것을 고르세요.", 15, WARN, true));
+        if (!r.exact) c.result.addView(text("똑같은 주소는 없고, 비슷한 후보예요. 맞는 것을 고르세요.", 15, WARN, true));
+        else if (r.list.size() > 1) c.result.addView(text("이 주소에 해당하는 곳이 " + r.list.size() + "개예요. 맞는 것을 고르세요.", 15, WARN, true));
         int n = Math.min(r.list.size(), 10);
         for (int i = 0; i < n; i++) addAddr(c, r.list.get(i), i > 0);
         if (Math.max(r.total, r.list.size()) > n)
@@ -382,13 +399,13 @@ public class MainActivity extends Activity {
         TextView road = text(a.road, 19, INK, true);
         road.setTextIsSelectable(true);
         c.result.addView(road, margin(0, line ? 14 : 4, 0, 0));
-        c.result.addView(text("우편번호 " + a.zip + "\n지번 " + a.jibun, 15, SUB, false), margin(0, 4, 0, 10));
+        c.result.addView(text((a.zip.isEmpty() ? "" : "우편번호 " + a.zip) + (a.jibun.isEmpty() ? "" : (a.zip.isEmpty() ? "" : "\n") + "지번 " + a.jibun), 15, SUB, false), margin(0, 4, 0, 10));
         LinearLayout act = row();
         TextView copy = button("복사", true), map = button("지도", false), share = button("공유", false);
         copy.setOnClickListener(v -> copy(a.road));
         map.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.road))), "지도 앱을 찾을 수 없어요"));
         share.setOnClickListener(v -> open(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, a.road + " (우)" + a.zip), "주소 공유"), "공유할 수 없어요"));
+            .putExtra(Intent.EXTRA_TEXT, a.road + (a.zip.isEmpty() ? "" : " (우)" + a.zip)), "주소 공유"), "공유할 수 없어요"));
         TextView[] bs = {copy, map, share};
         for (int i = 0; i < 3; i++) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);

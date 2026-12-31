@@ -23,6 +23,7 @@ final class LabelReader {
         String address;     // 경기도 양평군 용문면 상광길 24-92
         String number;      // 24-92
         String detail = ""; // 101동 1203호
+        boolean road;       // 도로명주소인지 (아니면 지번)
         boolean sure;       // 받는분 칸이라고 확신할 수 있는지
         double score;
     }
@@ -57,6 +58,7 @@ final class LabelReader {
             f.number = m.group(6) + (m.group(7) == null ? "" : "-" + m.group(7));
             f.address = region + " " + name.replaceAll("\\s", "") + " " + (m.group(5) == null ? "" : "지하 ") + f.number;
             f.detail = unit(t.substring(m.end()));
+            f.road = true;
             return f;
         }
         for (JibunExtractor.Jibun j : JibunExtractor.extract(t)) {
