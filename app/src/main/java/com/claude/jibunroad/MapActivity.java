@@ -327,7 +327,7 @@ public class MapActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 if (good) { showSatellite(true); if (then != null) then.run(); }
-                else if (off) toast("위성사진 서버에 연결하지 못했어요. 잠시 뒤 다시 해 보세요.");
+                else if (off) toast("위성사진 서버에 연결하지 못했어요. 계속 안 되면 설정에서 인증키를 확인하세요.");
                 else { toast("브이월드 인증키가 맞지 않아요. 키를 확인하세요."); askVworldKey(); }
             });
         });
@@ -611,10 +611,11 @@ public class MapActivity extends Activity {
         SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
         EditText key = Ui.field(this, "검색API 승인키", p.getString("key", ""));
         EditText coord = Ui.field(this, "좌표제공 검색API 승인키", p.getString("coordKey", ""));
+        TextView satKey = Ui.button(this, "위성사진 인증키", false, v -> askVworldKey());
         EditText region = Ui.field(this, "예: 경기도 양평군", Store.region(this));
         TextView regionInfo = Ui.text(this, "평소 배송 지역 (말하거나 입력할 때 시·군을 빼도 돼요)", 15, Ui.SUB, false);
         TextView info = Ui.text(this, "승인키가 없어도 쓸 수 있어요. 두 키를 모두 넣으면 정부 주소 자료로 건물 출입구에 핀을 찍어요.", 15, Ui.SUB, false);
-        new AlertDialog.Builder(this).setTitle("설정").setView(Ui.pad(this, regionInfo, region, info, key, coord))
+        new AlertDialog.Builder(this).setTitle("설정").setView(Ui.pad(this, regionInfo, region, info, key, coord, satKey))
             .setPositiveButton("저장", (d, w) -> {
                 Store.setRegion(this, Speech.clean(region.getText().toString()));
                 p.edit().putString("key", key.getText().toString().replaceAll("\\s", ""))
