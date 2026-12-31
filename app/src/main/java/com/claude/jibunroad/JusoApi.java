@@ -16,6 +16,8 @@ import java.util.List;
 final class JusoApi {
     static final class Addr {
         String road, zip, jibun, building;
+        String admCd, rnMgtSn, udrtYn, roadName;
+        int buildMain, buildSub;
         String related;
         boolean mountain;
         int main, sub;
@@ -68,6 +70,33 @@ final class JusoApi {
         return near == null ? new Result() : near;
     }
 
+    /** 도로명주소로 찾아 도로명과 건물번호가 똑같은 것만 남긴다 */
+    static List<Addr> road(String key, String address) throws Exception {
+        String[] w = address.trim().split(" ");
+        String num = w[w.length - 1];
+        String name = w.length > 1 ? w[w.length - 2] : "";
+        if (name.equals("지하") && w.length > 2) name = w[w.length - 3];
+        List<Addr> out = new ArrayList<>();
+        for (Addr a : search(key, address, false).list)
+            if (a.roadName.equals(name) && num.equals(a.buildMain + (a.buildSub > 0 ? "-" + a.buildSub : ""))) out.add(a);
+        return out;
+    }
+    /** 건물 출입구의 위도·경도. 없으면 null */
+    static double[] coord(String key, Addr a) throws Exception {
+        String url = "https://business.juso.go.kr/addrlink/addrCoordApi.do?resultType=json"
+            + "&confmKey=" + URLEncoder.encode(key, "UTF-8") + "&admCd=" + a.admCd + "&rnMgtSn=" + a.rnMgtSn
+            + "&udrtYn=" + a.udrtYn + "&buldMnnm=" + a.buildMain + "&buldSlno=" + a.buildSub;
+        return parseCoord(get(url));
+    }
+    static double[] parseCoord(String body) throws Exception {
+        JSONObject results = new JSONObject(body).getJSONObject("results");
+        check(results.getJSONObject("common"));
+        JSONArray l = results.optJSONArray("juso");
+        if (l == null || l.length() == 0) return null;
+        double x = l.getJSONObject(0).optDouble("entX", 0), y = l.getJSONObject(0).optDouble("entY", 0);
+        return x > 0 && y > 0 ? Tm.toLatLon(x, y) : null;
+    }
+
     private static Result search(String key, String word, boolean history) throws Exception {
         String clean = word.replaceAll("[%=<>\\[\\]]", " ").trim();
         String url = "https://business.juso.go.kr/addrlink/addrLinkApi.do?currentPage=1&countPerPage=30"
@@ -80,11 +109,7 @@ final class JusoApi {
     static Result parse(String body) throws Exception {
         JSONObject results = new JSONObject(body).getJSONObject("results");
         JSONObject common = results.getJSONObject("common");
-        String code = common.optString("errorCode");
-        if (!"0".equals(code)) {
-            boolean badKey = "E0001".equals(code) || "E0014".equals(code);
-            throw new ApiException(common.optString("errorMessage", "주소 서버 오류") + " (" + code + ")", badKey);
-        }
+        check(common);
         Result r = new Result();
         r.total = common.optInt("totalCount");
         JSONArray a = results.optJSONArray("juso");
@@ -99,11 +124,24 @@ final class JusoApi {
             x.mountain = "1".equals(o.optString("mtYn"));
             x.main = o.optInt("lnbrMnnm");
             x.sub = o.optInt("lnbrSlno");
+            x.admCd = o.optString("admCd");
+            x.rnMgtSn = o.optString("rnMgtSn");
+            x.udrtYn = o.optString("udrtYn", "0");
+            x.roadName = o.optString("rn");
+            x.buildMain = o.optInt("buldMnnm");
+            x.buildSub = o.optInt("buldSlno");
             boolean dup = false;
             for (Addr y : r.list) dup |= y.road.equals(x.road);
             if (!dup && !x.road.isEmpty()) r.list.add(x);
         }
         return r;
+    }
+
+    private static void check(JSONObject common) throws ApiException {
+        String code = common.optString("errorCode");
+        if ("0".equals(code)) return;
+        boolean badKey = "E0001".equals(code) || "E0014".equals(code);
+        throw new ApiException(common.optString("errorMessage", "주소 서버 오류") + " (" + code + ")", badKey);
     }
 
     private static String get(String url) throws IOException {
