@@ -42,13 +42,17 @@ public class DeviceTest {
         Thread.sleep(1500);
         ui.takeScreenshot(new File(c.getFilesDir(), n + ".png"));
     }
+    /** 두 줄짜리 글자에서도 찾는다 */
+    private static androidx.test.uiautomator.BySelector has(String s) {
+        return By.text(java.util.regex.Pattern.compile(".*" + java.util.regex.Pattern.quote(s) + ".*", java.util.regex.Pattern.DOTALL));
+    }
     private void tap(String s) {
         // 느린 가상 폰에서 뜨는 시스템 멈춤 안내는 닫고 계속한다
         for (int i = 0; i < 5 && ui.hasObject(By.textContains("System UI isn")); i++) {
             if (ui.hasObject(By.text("Wait"))) ui.findObject(By.text("Wait")).click();
             android.os.SystemClock.sleep(4000);
         }
-        if (!ui.wait(Until.hasObject(By.textContains(s)), 8000)) {
+        if (!ui.wait(Until.hasObject(has(s)), 8000)) {
             java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
             try { ui.dumpWindowHierarchy(o); shot("fail"); } catch (Exception ignored) { }
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("text=\"([^\"]+)\"").matcher(o.toString());
@@ -57,7 +61,7 @@ public class DeviceTest {
             Log.i("JRTEST", "screen: " + b);
             assertTrue(s, false);
         }
-        ui.findObject(By.textContains(s)).click();
+        ui.findObject(has(s)).click();
     }
     private void open(Class<?> k) { c.startActivity(new Intent(c, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
 
