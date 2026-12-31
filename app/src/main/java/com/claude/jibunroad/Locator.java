@@ -71,7 +71,7 @@ final class Locator {
         }
         try {
             if (!Geocoder.isPresent()) throw new IOException();
-            List<Address> l = new Geocoder(c, Locale.KOREA).getFromLocationName(x.address, 5);
+            List<Address> l = geocode(c, x.address);
             if (l != null) for (Address a : l) {
                 if (!a.hasLatitude() || a.getLatitude() < 33 || a.getLatitude() > 39 || a.getLongitude() < 124 || a.getLongitude() > 132) continue;
                 boolean exact = matches(x.address, a);
@@ -90,6 +90,16 @@ final class Locator {
         if (x.state == Store.APPROX && x.note.isEmpty()) x.note = "건물 위치를 정확히 못 찾아 근처에 표시했어요.";
         // 주소 목록에 없는 주소는 위치가 나와도 믿지 않는다
         if (x.state == Store.EXACT && !checked && !x.note.isEmpty()) x.state = Store.APPROX;
+    }
+    /** 구글 위치 찾기는 가끔 시간 초과로 실패하므로 몇 번 다시 해 본다 */
+    private static List<Address> geocode(Context c, String address) throws IOException {
+        for (int n = 1; ; n++) {
+            try { return new Geocoder(c, Locale.KOREA).getFromLocationName(address, 5); }
+            catch (IOException e) {
+                if (n == 3) throw e;
+                try { Thread.sleep(1000L * n); } catch (InterruptedException i) { throw e; }
+            }
+        }
     }
     /** 결과가 정말 그 도로명·건물번호(또는 동·지번)인지 */
     private static boolean matches(String want, Address a) {

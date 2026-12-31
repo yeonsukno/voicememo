@@ -43,7 +43,15 @@ public class DeviceTest {
         ui.takeScreenshot(new File(c.getFilesDir(), n + ".png"));
     }
     private void tap(String s) {
-        assertTrue(s, ui.wait(Until.hasObject(By.textContains(s)), 8000));
+        if (!ui.wait(Until.hasObject(By.textContains(s)), 8000)) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            try { ui.dumpWindowHierarchy(o); shot("fail"); } catch (Exception ignored) { }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("text=\"([^\"]+)\"").matcher(o.toString());
+            StringBuilder b = new StringBuilder();
+            while (m.find()) b.append('[').append(m.group(1)).append(']');
+            Log.i("JRTEST", "screen: " + b);
+            assertTrue(s, false);
+        }
         ui.findObject(By.textContains(s)).click();
     }
     private void open(Class<?> k) { c.startActivity(new Intent(c, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
@@ -65,7 +73,7 @@ public class DeviceTest {
         Store.Item x = Store.add(c, a), y = Store.add(c, b);
         Locator.locate(c, x);
         Locator.locate(c, y);
-        for (int i = 0; i < 30 && (x.state == Store.PENDING || y.state == Store.PENDING); i++) Thread.sleep(1000);
+        for (int i = 0; i < 60 && (x.state == Store.PENDING || y.state == Store.PENDING); i++) Thread.sleep(1000);
         for (Store.Item i : new Store.Item[]{x, y}) Log.i("JRTEST", i.address + " state=" + i.state + " " + i.lat + "," + i.lon + " " + i.note);
         // 에뮬레이터에 위치 찾기가 없을 때도 지도 화면은 확인한다
         if (!x.onMap()) { x.lat = 37.4917; x.lon = 127.4875; x.state = Store.APPROX; }
