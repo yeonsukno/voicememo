@@ -11,4 +11,5 @@ push하면 GitHub Actions가 APK를 만들어 Releases에 올린다.
 ## 우체국 배송지도
 - 우체국 송장을 비추면 받는분 주소만 읽어 지도에 핀으로 추가하고, 배송완료하면 지운다.
 - 지도: OpenStreetMap (osmdroid). 위치: 좌표제공 검색API 승인키가 있으면 그것, 없으면 안드로이드 Geocoder.
+- 위성사진: 브이월드 WMTS(Satellite + Hybrid). 인증키는 앱에서 입력한다. 키가 없으면 구글 지도로 연다.
 - 배송지는 폰에만 저장한다. 시험용 송장 그림의 주소는 모두 관공서 주소다.

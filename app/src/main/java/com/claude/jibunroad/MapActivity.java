@@ -34,6 +34,7 @@ import android.widget.Toast;
 
 import org.osmdroid.config.Configuration;
 import org.osmdroid.config.IConfigurationProvider;
+import org.osmdroid.tileprovider.MapTileProviderBasic;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.BoundingBox;
 import org.osmdroid.util.GeoPoint;
@@ -42,10 +43,12 @@ import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.CopyrightOverlay;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polyline;
+import org.osmdroid.views.overlay.TilesOverlay;
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -62,7 +65,10 @@ public class MapActivity extends Activity {
     private TextView title, undo;
     private LinearLayout card;
     private Store.Item open;
-    private boolean fitted;
+    private boolean fitted, satellite;
+    private TextView satButton;
+    private TilesOverlay labels;
+    private MapTileProviderBasic labelTiles;
     private Runnable afterPermission;
 
     @Override protected void onCreate(Bundle b) {
@@ -91,6 +97,7 @@ public class MapActivity extends Activity {
     }
     @Override protected void onDestroy() {
         map.onDetach();
+        if (labelTiles != null) labelTiles.detach();
         work.shutdown();
         super.onDestroy();
     }
@@ -113,6 +120,7 @@ public class MapActivity extends Activity {
         map.setMultiTouchControls(true);
         map.getZoomController().setVisibility(CustomZoomButtonsController.Visibility.NEVER);
         map.setMinZoomLevel(6.0);
+        map.setMaxZoomLevel(20.0);
         map.getController().setZoom(9.0);
         map.getController().setCenter(new GeoPoint(37.49, 127.49));
         area.addView(map, new FrameLayout.LayoutParams(-1, -1));
@@ -121,6 +129,10 @@ public class MapActivity extends Activity {
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         hp.setMargins(0, Ui.dp(this, 12), Ui.dp(this, 12), 0);
         area.addView(here, hp);
+        satButton = Ui.button(this, "위성", false, v -> toggleSatellite());
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        sp.setMargins(0, Ui.dp(this, 74), Ui.dp(this, 12), 0);
+        area.addView(satButton, sp);
         TextView fit = Ui.button(this, "전체 보기", false, v -> fit());
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         fp.setMargins(Ui.dp(this, 12), Ui.dp(this, 12), 0, 0);
@@ -156,6 +168,7 @@ public class MapActivity extends Activity {
         actions.setPadding(p, p, p, p);
         root.addView(actions);
         setContentView(root);
+        if (prefs().getBoolean("satellite", false) && !vworldKey().isEmpty()) showSatellite(true);
         if (hasLocation()) addMe();
     }
     private TextView barButton(String s, View.OnClickListener l) {
@@ -174,6 +187,7 @@ public class MapActivity extends Activity {
         for (Store.Item x : all) { parcels += x.count; if (!x.onMap()) off++; }
         title.setText(all.isEmpty() ? "우체국 배송지도" : "남은 " + parcels + "개" + (off > 0 ? " · 지도에 없음 " + off : ""));
         map.getOverlays().clear();
+        if (labels != null) map.getOverlays().add(labels);
         map.getOverlays().add(new CopyrightOverlay(this));
         List<Store.Item> route = Store.route(this);
         if (route.size() > 1) {
@@ -285,6 +299,73 @@ public class MapActivity extends Activity {
         if (hasLocation() && next != null) next.run();
         else if (next != null) { toast("위치 권한이 없어 첫 배송지를 골라 주세요."); pickFirst(); }
         else if (hasLocation()) myLocation(); else toast("정확한 위치 권한이 있어야 내 위치를 볼 수 있어요");
+    }
+
+    // ---------- 위성사진 ----------
+    private SharedPreferences prefs() { return getSharedPreferences("app", MODE_PRIVATE); }
+    private String vworldKey() { return prefs().getString("vworldKey", ""); }
+    private void toggleSatellite() {
+        if (satellite) { showSatellite(false); return; }
+        if (vworldKey().isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("위성사진")
+                .setMessage("지금 보는 곳을 구글 지도 위성사진으로 열 수 있어요.\n\n이 지도에 핀과 함께 보려면 브이월드(국토교통부) 무료 인증키를 넣어 주세요.")
+                .setPositiveButton("구글 지도로 보기", (d, w) -> googleSatellite(map.getMapCenter().getLatitude(), map.getMapCenter().getLongitude(), (int) Math.round(map.getZoomLevelDouble())))
+                .setNeutralButton("인증키 넣기", (d, w) -> askVworldKey())
+                .setNegativeButton("닫기", null).show();
+            return;
+        }
+        checkSatellite(null);
+    }
+    /** 키가 되는지 확인하고 켠다. then은 켜진 뒤에 할 일 */
+    private void checkSatellite(Runnable then) {
+        String key = vworldKey();
+        toast("위성사진을 불러오는 중이에요");
+        work.execute(() -> {
+            boolean ok = false, offline = false;
+            try { ok = Vworld.works(key); } catch (IOException e) { offline = true; }
+            boolean good = ok, off = offline;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (good) { showSatellite(true); if (then != null) then.run(); }
+                else if (off) toast("위성사진 서버에 연결하지 못했어요. 잠시 뒤 다시 해 보세요.");
+                else { toast("브이월드 인증키가 맞지 않아요. 키를 확인하세요."); askVworldKey(); }
+            });
+        });
+    }
+    private void showSatellite(boolean on) {
+        satellite = on;
+        prefs().edit().putBoolean("satellite", on).apply();
+        if (labelTiles != null) { labelTiles.detach(); labelTiles = null; labels = null; }
+        if (on) {
+            map.setTileSource(Vworld.source("vworld-satellite", Vworld.satellite, vworldKey()));
+            labelTiles = new MapTileProviderBasic(getApplicationContext(), Vworld.source("vworld-hybrid", Vworld.hybrid, vworldKey()));
+            labelTiles.getTileRequestCompleteHandlers().add(map.getTileRequestCompleteHandler());
+            labels = new TilesOverlay(labelTiles, this);
+            labels.setLoadingBackgroundColor(Color.TRANSPARENT);
+            labels.setLoadingLineColor(Color.TRANSPARENT);
+        } else map.setTileSource(TileSourceFactory.MAPNIK);
+        satButton.setText(on ? "일반지도" : "위성");
+        refresh();
+    }
+    private void askVworldKey() {
+        EditText e = Ui.field(this, "브이월드 인증키", vworldKey());
+        new AlertDialog.Builder(this).setTitle("위성사진 인증키")
+            .setView(Ui.pad(this, Ui.text(this, "브이월드에 가입한 뒤 ‘오픈API’의 인증키 발급에서 WMTS/TMS API를 골라 신청하세요. 무료이고, 키는 이 폰에만 저장돼요.", 15, Ui.SUB, false), e))
+            .setPositiveButton("저장", (d, w) -> {
+                prefs().edit().putString("vworldKey", e.getText().toString().replaceAll("\\s", "")).apply();
+                if (!vworldKey().isEmpty()) checkSatellite(null); else if (satellite) showSatellite(false);
+            })
+            .setNeutralButton("브이월드 열기", (d, w) -> go(new Intent(Intent.ACTION_VIEW, Uri.parse(Vworld.SITE))))
+            .setNegativeButton("취소", null).show();
+    }
+    private void satelliteAt(Store.Item x) {
+        Runnable zoom = () -> { map.getController().setZoom(18.0); map.getController().setCenter(new GeoPoint(x.lat, x.lon)); };
+        if (satellite) zoom.run();
+        else if (vworldKey().isEmpty()) googleSatellite(x.lat, x.lon, 19);
+        else checkSatellite(zoom);
+    }
+    private void googleSatellite(double lat, double lon, int zoom) {
+        go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/@?api=1&map_action=map&center=" + lat + "%2C" + lon + "&zoom=" + zoom + "&basemap=satellite")));
     }
 
     // ---------- 배송 순서 ----------
@@ -402,7 +483,8 @@ public class MapActivity extends Activity {
         if (!x.sure) card.addView(Ui.text(this, "보내는분 주소일 수 있어요. 송장을 확인하세요.", 15, Ui.WARN, true), Ui.top(this, 4));
         if (!x.note.isEmpty()) card.addView(Ui.text(this, x.note, 15, x.state == Store.EXACT ? Ui.SUB : Ui.WARN, false), Ui.top(this, 4));
         if (x.state == Store.APPROX) card.addView(Ui.text(this, "핀을 길게 눌러 끌면 위치를 옮길 수 있어요.", 15, Ui.SUB, false), Ui.top(this, 4));
-        card.addView(Ui.equal(this, Ui.button(this, "배송완료", true, v -> done(x)), Ui.button(this, "길 안내", false, v -> navigate(x))), Ui.top(this, 12));
+        TextView finish = Ui.button(this, "배송완료", true, v -> done(x)), guide = Ui.button(this, "길 안내", false, v -> navigate(x));
+        card.addView(x.onMap() ? Ui.equal(this, finish, guide, Ui.button(this, "위성사진", false, v -> satelliteAt(x))) : Ui.equal(this, finish, guide), Ui.top(this, 12));
         TextView edit = Ui.button(this, "주소 수정", false, v -> editAddress(x)), close = Ui.button(this, "닫기", false, v -> hideCard());
         card.addView(route.size() > 1 && x.onMap() ? Ui.equal(this, edit, Ui.button(this, "순서 변경", false, v -> changeRank(x)), close) : Ui.equal(this, edit, close), Ui.top(this, 8));
         card.setVisibility(View.VISIBLE);

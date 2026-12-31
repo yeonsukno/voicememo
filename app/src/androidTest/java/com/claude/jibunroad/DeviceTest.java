@@ -188,6 +188,24 @@ public class DeviceTest {
         tap("목록");
         shot("r5_list");
         ui.pressBack();
+        // 위성사진: 키 없음 → 안내, 틀린 키 → 되돌림, 되는 키 → 시험용 공개 위성 타일(NASA)로 겹침 확인
+        tap("위성");
+        shot("s1_nokey");
+        tap("닫기");
+        try { Log.i("JRTEST", "vworld wrong key works=" + Vworld.works("TEST")); } catch (java.io.IOException e) { Log.i("JRTEST", "vworld unreachable " + e); }
+        Vworld.satellite = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg";
+        Vworld.hybrid = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Reference_Features_15m/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png";
+        c.getSharedPreferences("app", 0).edit().putString("vworldKey", "TEST").commit();
+        tap("전체 보기");
+        ui.findObject(By.text("위성")).click();
+        assertTrue(ui.wait(Until.hasObject(By.text("일반지도")), 25000));
+        for (int i = 0; i < 2; i++) { ui.findObject(By.clazz("org.osmdroid.views.MapView")); Thread.sleep(4000); }
+        shot("s2_sat");
+        ui.findObject(By.text("일반지도")).click();
+        assertTrue(ui.wait(Until.hasObject(By.text("위성")), 5000));
+        Thread.sleep(3000);
+        shot("s3_back");
+        c.getSharedPreferences("app", 0).edit().remove("vworldKey").commit();
         c.getSharedPreferences("app", 0).edit().remove("key").commit();
         open(MainActivity.class);
         assertTrue(ui.wait(Until.hasObject(By.clazz("android.widget.EditText")), 8000));
