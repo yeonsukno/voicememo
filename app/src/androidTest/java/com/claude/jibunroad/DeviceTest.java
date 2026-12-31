@@ -64,7 +64,18 @@ public class DeviceTest {
         assertEquals("경기도 양평군 양평읍 군청앞길 2", a.address);
         assertEquals("서울특별시 강남구 학동로 426", b.address);
         assertTrue(a.sure && b.sure);
+        LabelReader.Found j = read(ocr, "label_c.jpg");
+        assertNotNull(j);
+        assertEquals("서울특별시 강남구 삼성동 16-1", j.address);
+        assertTrue(j.sure);
         ocr.close();
+        for (String s : new String[]{"서울특별시 강남구 삼성동 16-1", "경기도 양평군 양평읍 양근리 448-9", "양평군 용문면 다문리 763", "양평군 용문면 신점리 산 99-1"}) {
+            Store.Item t = Store.add(c, LabelReader.parse(s));
+            Locator.locate(c, t);
+            for (int i = 0; i < 25 && t.state == Store.PENDING; i++) Thread.sleep(1000);
+            Log.i("JRTEST", "jibun " + t.address + " state=" + t.state + " " + t.lat + "," + t.lon + " " + t.note);
+            Store.remove(t);
+        }
 
         open(MainActivity.class);
         Thread.sleep(5000);

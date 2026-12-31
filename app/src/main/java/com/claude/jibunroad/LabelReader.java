@@ -35,18 +35,27 @@ final class LabelReader {
         + "((?:[가-힣]{1,4}?(?:시|군|구)\\s*){0,2})"
         + "(?:([가-힣]{1,5}?\\d?(?:읍|면))\\s*)?"
         + "([가-힣][가-힣A-Za-z0-9·.\\s]{0,18}?(?:로|길)(?:\\s?\\d{1,4}\\s?번?[가-하]?\\s?길)?)\\s*"
-        + "(지하\\s*)?([1-9]\\d{0,4})(?:\\s?-\\s?([1-9]\\d{0,3}))?(?!\\d)");
+        + "(지하\\s*)?([1-9]\\d{0,4})(?:\\s?-\\s?([1-9]\\d{0,3}))?(?!\\d|\\s?가(?![가-힣]))");   // 을지로3가 302 는 지번
+    private static final Pattern DONG_FIRST = Pattern.compile("[가-힣]{1,7}\\d{0,2}(?:동|리|\\d가)\\s+(.{2,})");
     private static final Pattern UNIT = Pattern.compile("(?:[0-9A-Za-z가-힣]{1,4}동\\s*)?\\d{1,4}\\s?호");
 
     static Found parse(String raw) {
         String t = clean(raw);
         Matcher m = ROAD.matcher(t);
         Found f = new Found();
-        if (m.find()) {
+        boolean road = m.find();
+        String name = road ? m.group(4) : "";
+        // "광탄리 상광길 24"는 도로명만, "광탄리 123 …길 4"는 지번으로 본다
+        Matcher dong = DONG_FIRST.matcher(name);
+        if (dong.matches()) {
+            if (dong.group(1).matches("(?:산\\s*)?\\d.*")) road = false;
+            else name = dong.group(1);
+        }
+        if (road) {
             String region = squeeze(join(m.group(1), m.group(2), m.group(3)));
             if (region.isEmpty()) return null;
             f.number = m.group(6) + (m.group(7) == null ? "" : "-" + m.group(7));
-            f.address = region + " " + m.group(4).replaceAll("\\s", "") + " " + (m.group(5) == null ? "" : "지하 ") + f.number;
+            f.address = region + " " + name.replaceAll("\\s", "") + " " + (m.group(5) == null ? "" : "지하 ") + f.number;
             f.detail = unit(t.substring(m.end()));
             return f;
         }
@@ -54,6 +63,8 @@ final class LabelReader {
             if (j.region.isEmpty() || !t.replaceAll("\\s", "").startsWith(j.region.replaceAll("\\s", ""))) continue;
             f.address = j.text();
             f.number = j.lot();
+            Matcher lot = Pattern.compile("(?<!\\d)" + j.main + "(?!\\d)").matcher(t);
+            if (lot.find()) f.detail = unit(t.substring(lot.end()).replaceFirst("^\\s?번지\\s?\\d{1,2}\\s?호|^\\s?-\\s?\\d+", ""));
             return f;
         }
         return null;

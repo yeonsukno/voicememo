@@ -35,7 +35,7 @@ final class Locator {
                 // 찾는 사이에 주소를 고쳤거나 지웠으면 버린다
                 if (!Store.has(x) || !x.address.equals(asked) || x.state != Store.PENDING) return;
                 x.address = r.address;
-                x.lat = r.lat; x.lon = r.lon; x.state = r.state; x.note = r.note;
+                x.lat = r.lat; x.lon = r.lon; x.state = r.state; x.note = r.note; x.other = r.other;
                 Store.save();
                 if (onChange != null) onChange.run();
             });
@@ -57,6 +57,7 @@ final class Locator {
                 }
                 if (l.size() == 1) {
                     checked = true;
+                    x.other = jibun.isEmpty() ? "지번: " + l.get(0).jibun : "도로명: " + l.get(0).road;
                     if (!ckey.isEmpty()) {
                         double[] at = JusoApi.coord(ckey, l.get(0));
                         if (at != null) { x.lat = at[0]; x.lon = at[1]; x.state = Store.EXACT; return; }

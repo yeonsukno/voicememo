@@ -261,6 +261,7 @@ public class MapActivity extends Activity {
         open = x;
         card.removeAllViews();
         card.addView(Ui.text(this, x.full(), 19, Ui.INK, true));
+        if (!x.other.isEmpty()) card.addView(Ui.text(this, x.other, 15, Ui.SUB, false), Ui.top(this, 4));
         if (x.count > 1) card.addView(Ui.text(this, "이 주소로 " + x.count + "개", 16, Ui.INK, false), Ui.top(this, 4));
         if (!x.sure) card.addView(Ui.text(this, "보내는분 주소일 수 있어요. 송장을 확인하세요.", 15, Ui.WARN, true), Ui.top(this, 4));
         if (!x.note.isEmpty()) card.addView(Ui.text(this, x.note, 15, x.state == Store.EXACT ? Ui.SUB : Ui.WARN, false), Ui.top(this, 4));
@@ -327,11 +328,11 @@ public class MapActivity extends Activity {
             }).setNegativeButton("닫기", null).show();
     }
     private void editAddress(Store.Item x) {
-        EditText e = Ui.field(this, "예: 경기도 양평군 용문면 용문로 380", x == null ? "" : x.full());
+        EditText e = Ui.field(this, "도로명 또는 지번 주소", x == null ? "" : x.full());
         new AlertDialog.Builder(this).setTitle(x == null ? "주소 직접 입력" : "주소 수정").setView(Ui.pad(this, e))
             .setPositiveButton(x == null ? "추가" : "저장", (d, w) -> {
                 LabelReader.Found f = LabelReader.parse(e.getText().toString());
-                if (f == null) { toast("시·군부터 건물번호(또는 번지)까지 넣어 주세요"); return; }
+                if (f == null) { toast("시·군부터 건물번호나 번지까지 넣어 주세요. 예: 양평군 용문면 광탄리 123-4"); return; }
                 f.sure = true;
                 if (x == null) { add(f); return; }
                 x.address = f.address;
@@ -339,6 +340,7 @@ public class MapActivity extends Activity {
                 x.detail = f.detail;
                 x.sure = true;
                 x.note = "";
+                x.other = "";
                 x.state = Store.PENDING;
                 Store.save();
                 Locator.locate(this, x);

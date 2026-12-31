@@ -15,6 +15,7 @@ final class Store {
     static final class Item {
         long id;
         String address = "", number = "", detail = "", note = "";
+        String other = "";   // 도로명으로 찍었으면 지번, 지번으로 찍었으면 도로명
         double lat, lon;
         int state = PENDING, count = 1;
         boolean sure = true;
@@ -38,6 +39,7 @@ final class Store {
                     x.number = o.optString("number");
                     x.detail = o.optString("detail");
                     x.note = o.optString("note");
+                    x.other = o.optString("other");
                     x.lat = o.optDouble("lat", 0);
                     x.lon = o.optDouble("lon", 0);
                     x.state = o.optInt("state");
@@ -73,7 +75,7 @@ final class Store {
         JSONArray a = new JSONArray();
         try {
             for (Item x : items) a.put(new JSONObject().put("id", x.id).put("address", x.address).put("number", x.number)
-                .put("detail", x.detail).put("note", x.note).put("lat", x.lat).put("lon", x.lon)
+                .put("detail", x.detail).put("note", x.note).put("other", x.other).put("lat", x.lat).put("lon", x.lon)
                 .put("state", x.state).put("count", x.count).put("sure", x.sure));
         } catch (JSONException ignored) { return; }
         app.getSharedPreferences("delivery", Context.MODE_PRIVATE).edit().putString("items", a.toString()).apply();
