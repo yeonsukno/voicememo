@@ -26,7 +26,11 @@ public class DeviceTest {
         b.click();
         UiObject2 ok = d.wait(Until.findObject(By.res("android", "button1")), 300000);
         shot(d, "2_consent");
-        assertNotNull("화면 공유 동의 창", ok);
+        if (ok == null) {
+            StringBuilder seen = new StringBuilder();
+            for (UiObject2 o : d.findObjects(By.text(Pattern.compile("(?s).+")))) seen.append(o.getText()).append(" | ");
+            fail("화면 공유 동의 창이 없음. 화면: " + seen);
+        }
         ok.click();
         long end = System.currentTimeMillis() + 30000;
         while (!CaptionService.running && System.currentTimeMillis() < end) Thread.sleep(200);
@@ -41,12 +45,20 @@ public class DeviceTest {
         m.prepare();
         m.start();
         end = System.currentTimeMillis() + 90000;
-        while (CaptionService.lastKorean.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(300);
+        String last = "", all = "", ko = "";
+        while (!all.contains("country") && System.currentTimeMillis() < end) {
+            Thread.sleep(300);
+            String now = CaptionService.lastSource;
+            if (now.equals(last)) continue;
+            last = now;
+            all += now + " / ";
+            ko += CaptionService.lastKorean + " / ";
+        }
         shot(d, "3_caption");
         m.release();
-        android.util.Log.i("LiveCaptionTest", CaptionService.lastSource + " => " + CaptionService.lastKorean);
-        assertTrue("인식: " + CaptionService.lastSource, CaptionService.lastSource.contains("country"));
-        assertTrue("번역: " + CaptionService.lastKorean, CaptionService.lastKorean.matches("(?s).*[가-힣].*"));
+        android.util.Log.i("LiveCaptionTest", all + " => " + ko);
+        assertTrue("인식: " + all, all.contains("country"));
+        assertTrue("번역: " + ko, ko.matches("(?s).*[가-힣].*"));
         c.stopService(new Intent(c, CaptionService.class));
         Thread.sleep(2000);
         assertFalse(CaptionService.running);

@@ -8,4 +8,14 @@ adb shell am instrument -w com.claude.livecaption.test/androidx.test.runner.Andr
 for n in 1_main 2_consent 3_caption; do adb pull /sdcard/$n.png shots/; done
 adb logcat -d > shots/logcat.txt
 grep LiveCaptionTest shots/logcat.txt
+grep -iE "AndroidRuntime|MlKit|Translat|DownloadManager|DownloadProvider|CaptionService" shots/logcat.txt | tail -60
+pip install -q pillow 2>/dev/null || pip install -q --break-system-packages pillow
+set +x
+python3 - <<'P'
+import glob,io,base64
+from PIL import Image
+for f in sorted(glob.glob('shots/*.png')):
+    i=Image.open(f).convert('RGB'); i.thumbnail((400,900)); b=io.BytesIO(); i.save(b,'JPEG',quality=55)
+    print('IMG',f,base64.b64encode(b.getvalue()).decode())
+P
 grep -q "^OK (" shots/result.txt
