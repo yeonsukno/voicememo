@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     private Button start;
     private TextView status;
     private ProgressBar bar;
+    private SeekBar sizeBar, clearBar;
     private boolean busy, waitingOverlay;
 
     @Override protected void onCreate(Bundle b) {
@@ -55,27 +56,6 @@ public class MainActivity extends Activity {
         });
         v.addView(langs);
 
-        v.addView(toggle("한국어 음성으로 읽어주기", "voice", false));
-        v.addView(toggle("원문도 함께 보기", "source", true));
-
-        TextView sample = label("자막은 이렇게 보여요", prefs.getInt("size", 20));
-        sample.setTextColor(Color.WHITE);
-        sample.setShadowLayer(3 * d, 0, d, Color.BLACK);
-        sample.setPadding(p / 2, p / 2, p / 2, p / 2);
-        sample.setBackgroundColor(Overlay.shade(prefs.getInt("clear", Overlay.DEFAULT_CLEAR)));
-        v.addView(gap(label("글자 크기", 14), 16));
-        v.addView(gap(slider("size", Overlay.MIN_SP, Overlay.MAX_SP, 20, sample::setTextSize), 8));
-        v.addView(gap(label("바탕 투명도 (오른쪽으로 갈수록 투명)", 14), 16));
-        v.addView(gap(slider("clear", 0, 100, Overlay.DEFAULT_CLEAR, n -> sample.setBackgroundColor(Overlay.shade(n))), 8));
-        v.addView(gap(sample, 8));
-        Button reset = new Button(this);
-        reset.setText("자막 위치와 영역 처음대로");
-        reset.setOnClickListener(x -> {
-            prefs.edit().remove("box_port").remove("box_land").apply();
-            Toast.makeText(this, "처음 위치와 크기로 돌렸어요", Toast.LENGTH_SHORT).show();
-        });
-        v.addView(gap(reset, 8));
-
         start = new Button(this);
         start.setTextSize(18);
         start.setMinHeight(Math.round(56 * d));
@@ -92,6 +72,27 @@ public class MainActivity extends Activity {
         status = label("", 14);
         v.addView(gap(status, 8));
 
+        v.addView(toggle("한국어 음성으로 읽어주기", "voice", false));
+        v.addView(toggle("원문도 함께 보기", "source", true));
+
+        TextView sample = label("자막은 이렇게 보여요", prefs.getInt("size", 20));
+        sample.setTextColor(Color.WHITE);
+        sample.setShadowLayer(3 * d, 0, d, Color.BLACK);
+        sample.setPadding(p / 2, p / 2, p / 2, p / 2);
+        sample.setBackgroundColor(Overlay.shade(prefs.getInt("clear", Overlay.DEFAULT_CLEAR)));
+        v.addView(gap(label("글자 크기", 14), 16));
+        v.addView(gap(sizeBar = slider("size", Overlay.MIN_SP, Overlay.MAX_SP, 20, sample::setTextSize), 8));
+        v.addView(gap(label("바탕 투명도 (오른쪽으로 갈수록 투명)", 14), 16));
+        v.addView(gap(clearBar = slider("clear", 0, 100, Overlay.DEFAULT_CLEAR, n -> sample.setBackgroundColor(Overlay.shade(n))), 8));
+        v.addView(gap(sample, 8));
+        Button reset = new Button(this);
+        reset.setText("자막 위치와 영역 처음대로");
+        reset.setOnClickListener(x -> {
+            prefs.edit().remove("box_port").remove("box_land").apply();
+            Toast.makeText(this, "처음 위치와 크기로 돌렸어요", Toast.LENGTH_SHORT).show();
+        });
+        v.addView(gap(reset, 8));
+
         ScrollView sv = new ScrollView(this);
         sv.setFitsSystemWindows(true);
         sv.addView(v);
@@ -100,6 +101,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // 자막 상자에서 바꾼 값을 여기에도 보여준다
+        sizeBar.setProgress(prefs.getInt("size", 20));
+        clearBar.setProgress(prefs.getInt("clear", Overlay.DEFAULT_CLEAR));
         if (waitingOverlay) {
             waitingOverlay = false;
             if (Settings.canDrawOverlays(this)) { begin(); return; }
