@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
         Button reset = new Button(this);
         reset.setText("자막 위치와 영역 처음대로");
         reset.setOnClickListener(x -> {
-            prefs.edit().remove("box_port").remove("box_land").apply();
+            prefs.edit().remove("area_port").remove("area_land").apply();
             Toast.makeText(this, "처음 위치와 크기로 돌렸어요", Toast.LENGTH_SHORT).show();
         });
         v.addView(gap(reset, 8));

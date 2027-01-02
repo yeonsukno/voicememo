@@ -116,7 +116,7 @@ public class CloudTest {
         UiDevice d = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         SharedPreferences p = c.getSharedPreferences("s", 0);
         p.edit().putBoolean("cloud", true).putString("key", "good").putBoolean("voice", true)
-                .remove("box_port").remove("clear").commit();
+                .remove("area_port").remove("area_land").remove("clear").commit();
         try {
             c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             UiObject2 chk = d.wait(Until.findObject(By.text("연결 확인")), 60000);
