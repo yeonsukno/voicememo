@@ -3,6 +3,7 @@ package com.claude.jibunroad;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Point;
@@ -37,7 +38,7 @@ final class Way extends Overlay {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable changed;
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), edge;
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), edge, dots;
     private RoadPath path;
     private long goal = -1, askedAt = -AGAIN_MS;
     private double gLat, gLon, fromLat, fromLon;
@@ -52,6 +53,9 @@ final class Way extends Overlay {
         line.setStrokeWidth(7 * d);
         line.setStrokeJoin(Paint.Join.ROUND);
         line.setStrokeCap(Paint.Cap.ROUND);
+        dots = new Paint(line);
+        dots.setStrokeWidth(4 * d);
+        dots.setPathEffect(new DashPathEffect(new float[]{1 * d, 8 * d}, 0));
         edge = new Paint(line);
         edge.setColor(Color.WHITE);
         edge.setStrokeWidth(10 * d);
@@ -142,8 +146,15 @@ final class Way extends Overlay {
             pr.toPixels(new GeoPoint(path.pts[i][0], path.pts[i][1]), p);
             drawn.lineTo(p.x, p.y);
         }
+        int endX = p.x, endY = p.y;
         c.drawPath(drawn, edge);
         c.drawPath(drawn, line);
+        // 차로가 끝난 곳에서 핀까지는 점선으로 잇는다
+        pr.toPixels(new GeoPoint(gLat, gLon), p);
+        drawn.rewind();
+        drawn.moveTo(endX, endY);
+        drawn.lineTo(p.x, p.y);
+        c.drawPath(drawn, dots);
     }
     static String distance(double m) { return m < 1000 ? Math.round(m / 10) * 10 + "m" : String.format(Locale.KOREA, "%.1fkm", m / 1000); }
     static String minutes(double s) {

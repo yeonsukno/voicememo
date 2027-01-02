@@ -246,7 +246,7 @@ final class Drive implements LocationListener {
         if (x == null) { far.setText("배송지 없음"); return; }
         double d = dist(x);
         RoadPath p = a.way.ready(x);
-        far.setText(p == null ? "직선 " + Way.distance(d) : Way.distance(p.left()) + " · " + Way.minutes(p.leftSeconds()));
+        far.setText(p == null || p.left() < 40 ? "직선 " + Way.distance(d) : Way.distance(p.left()) + " · " + Way.minutes(p.leftSeconds()));
         // 경로가 있으면 조금 앞의 길 쪽을, 없으면 배송지 쪽을 가리킨다
         double[] aim = p != null && p.left() > 60 ? p.ahead(50) : new double[]{x.lat, x.lon};
         float to = (float) new GeoPoint(lat, lon).bearingTo(new GeoPoint(aim[0], aim[1]));
