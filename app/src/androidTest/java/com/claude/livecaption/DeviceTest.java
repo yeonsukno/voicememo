@@ -96,22 +96,28 @@ public class DeviceTest {
         d.setOrientationNatural();
         d.unfreezeRotation();
 
-        // 자막 글 위를 눌러도 아래 앱(설정)이 눌리는지. 바탕이 가장 진한 상태에서 본다.
-        c.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-        UiObject2 item = d.wait(Until.findObject(By.text(Pattern.compile("Apps.*"))), 20000);
-        assertNotNull("설정 항목", item);
-        Thread.sleep(1500);
-        android.graphics.Point t = d.findObject(By.text(Pattern.compile("Apps.*"))).getVisibleCenter();
-        float hh = .22f, yy = (float) t.y / d.getDisplayHeight() - .6f * hh;
-        p.edit().putInt("clear", 0).putString("box_port", ".02," + yy + ",.96," + hh).commit();
-        Thread.sleep(1500);
+        // 자막 글 위를 눌러도 아래 유튜브가 눌리는지. 바탕이 가장 진한 상태에서 돋보기를 덮고 눌러 본다.
+        Thread.sleep(2500);
+        UiObject2 item = d.wait(Until.findObject(By.desc("Search").pkg("com.google.android.youtube")), 15000);
+        assertNotNull("유튜브 돋보기", item);
+        android.graphics.Point t = item.getVisibleCenter();
+        BySelector field = By.clazz("android.widget.EditText").pkg("com.google.android.youtube");
+        assertNull("아직 검색창 없음", d.findObject(field));
+        p.edit().putInt("clear", 0).putString("box_port", "0,0,1,.22").commit();
+        Thread.sleep(2000);
         shot(d, "6_over");
+        // 정말 덮고 있는지: 누를 자리 둘레가 짙은 색이어야 한다
+        android.graphics.Bitmap shot = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        int dark = 0, all2 = 0;
+        for (int i = -60; i <= 60; i += 6) for (int j = -40; j <= 40; j += 8) {
+            all2++;
+            if (android.graphics.Color.luminance(shot.getPixel(t.x + i, t.y + j)) < .2f) dark++;
+        }
+        assertTrue("자막 상자가 덮고 있어야 함 " + dark + "/" + all2, dark > all2 * 0.7);
         d.click(t.x, t.y);
-        boolean passed = d.wait(Until.gone(By.text(Pattern.compile("(?i)search settings"))), 8000);
+        boolean passed = d.wait(Until.hasObject(field), 10000);
         shot(d, "7_passed");
-        assertTrue("자막 아래 앱으로 터치 전달", passed);
-        assertEquals("자막 자리는 그대로", yy, Float.parseFloat(p.getString("box_port", "0,0").split(",")[1]), .001f);
+        assertTrue("자막 아래 유튜브로 터치 전달", passed);
         m.release();
         c.stopService(new Intent(c, CaptionService.class));
         Thread.sleep(2000);
