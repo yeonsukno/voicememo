@@ -12,6 +12,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,7 +25,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private Spinner langs;
     private Button start;
-    private TextView status;
+    private TextView status, checked;
     private ProgressBar bar;
     private SeekBar sizeBar, clearBar;
     private boolean busy, waitingOverlay;
@@ -39,7 +42,51 @@ public class MainActivity extends Activity {
         v.addView(label("실시간 통역 자막", 26));
         v.addView(gap(label("유튜브 같은 앱의 외국어 소리를 듣고 한국어 자막을 화면 위에 띄워요.", 16), 8));
 
-        v.addView(gap(label("영상의 언어", 14), 28));
+        Switch ai = (Switch) toggle("더 정확한 AI 통역 (구글 Gemini)", "cloud", false);
+        v.addView(gap(ai, 20));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(label("본인의 무료 API 키가 필요해요. '무료 키 만들기'에서 만든 키를 복사해 아래에 붙여 넣으세요.", 14));
+        EditText key = new EditText(this);
+        key.setHint("API 키");
+        key.setSingleLine(true);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        key.setText(prefs.getString("key", ""));
+        key.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int c, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int c, int n) { }
+            @Override public void afterTextChanged(Editable e) {
+                prefs.edit().putString("key", e.toString().replaceAll("\\s", "")).apply();
+            }
+        });
+        box.addView(key);
+        LinearLayout two = new LinearLayout(this);
+        Button make = new Button(this), check = new Button(this);
+        make.setText("무료 키 만들기");
+        make.setOnClickListener(x -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))); }
+            catch (android.content.ActivityNotFoundException e) { checked.setText("브라우저에서 aistudio.google.com/apikey 를 열어 주세요."); }
+        });
+        check.setText("연결 확인");
+        check.setOnClickListener(x -> checkKey(check));
+        two.addView(make, new LinearLayout.LayoutParams(0, -2, 1));
+        two.addView(check, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(two);
+        checked = label("", 14);
+        box.addView(checked);
+        box.addView(gap(label("영상 소리가 구글로 전송되고, 무료 키로 보낸 내용은 구글이 제품 개선에 쓸 수 있어요. 한도를 다 쓰거나 인터넷이 끊기면 폰 안 통역으로 이어져요.", 12), 4));
+        box.setVisibility(ai.isChecked() ? View.VISIBLE : View.GONE);
+        v.addView(gap(box, 4));
+
+        TextView langLabel = label("", 14);
+        ai.setOnCheckedChangeListener((x, on) -> {
+            prefs.edit().putBoolean("cloud", on).apply();
+            box.setVisibility(on ? View.VISIBLE : View.GONE);
+            langLabel.setText(langText(on));
+        });
+        langLabel.setText(langText(ai.isChecked()));
+        v.addView(gap(langLabel, 20));
         langs = new Spinner(this);
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item);
         for (Lang l : Lang.values()) a.add(l.label);
@@ -112,6 +159,27 @@ public class MainActivity extends Activity {
         if (!busy) refresh();
     }
 
+    private static String langText(boolean ai) {
+        return ai ? "영상의 언어 (AI 통역은 자동으로 알아내고, 폰 안 통역으로 바뀔 때만 써요)" : "영상의 언어";
+    }
+
+    /** 소리 없이 연결만 해 보고 키가 되는지 알려준다. */
+    private void checkKey(Button b) {
+        String k = prefs.getString("key", "");
+        if (k.isEmpty()) { checked.setText("먼저 API 키를 넣어 주세요."); return; }
+        b.setEnabled(false);
+        checked.setText("확인하는 중…");
+        final CloudInterpreter[] c = {null};
+        c[0] = new CloudInterpreter(k, (s, t, d) -> { }, new CloudInterpreter.Events() {
+            @Override public void onReady() { done("연결됐어요. 이제 통역을 시작할 수 있어요."); }
+            @Override public void onFail(String why) { done(why); }
+            @Override public void onVoice(byte[] pcm) { }
+            private void done(String s) { c[0].close(); b.setEnabled(true); checked.setText(s); }
+        });
+    }
+
+    private boolean ai() { return prefs.getBoolean("cloud", false); }
+
     private Lang lang() { return Lang.values()[langs.getSelectedItemPosition()]; }
 
     private void refresh() {
@@ -124,6 +192,10 @@ public class MainActivity extends Activity {
     /** 권한 → 파일 준비 → 화면 공유 동의 순서. 빠진 것부터 차례로 처리한다. */
     private void begin() {
         if (busy) return;
+        if (ai() && prefs.getString("key", "").isEmpty()) {
+            status.setText("AI 통역을 쓰려면 위에 API 키를 넣어 주세요. 키 없이 쓰려면 AI 통역을 꺼 주세요.");
+            return;
+        }
         if (!Settings.canDrawOverlays(this)) {
             waitingOverlay = true;
             Toast.makeText(this, "목록에서 '실시간 통역 자막'을 켜고 돌아와 주세요", Toast.LENGTH_LONG).show();
@@ -156,7 +228,8 @@ public class MainActivity extends Activity {
                 }));
                 runOnUiThread(() -> translation(l));
             } catch (Exception e) {
-                runOnUiThread(() -> fail("내려받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요. (" + e.getMessage() + ")"));
+                if (ai()) runOnUiThread(this::share);
+                else runOnUiThread(() -> fail("내려받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요. (" + e.getMessage() + ")"));
             }
         }).start();
     }
@@ -168,13 +241,18 @@ public class MainActivity extends Activity {
         t.downloadModelIfNeeded(Interpreter.anyNetwork()).addOnCompleteListener(r -> {
             t.close();
             if (isDestroyed()) return;
-            if (!r.isSuccessful()) { fail("번역 파일을 내려받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요."); return; }
-            busy(false);
-            MediaProjectionManager m = getSystemService(MediaProjectionManager.class);
-            startActivityForResult(Build.VERSION.SDK_INT >= 34
-                    ? m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-                    : m.createScreenCaptureIntent(), 2);
+            if (!r.isSuccessful() && !ai()) { fail("번역 파일을 내려받지 못했어요. 인터넷을 확인하고 다시 눌러 주세요."); return; }
+            share();
         });
+    }
+
+    private void share() {
+        if (isDestroyed()) return;
+        busy(false);
+        MediaProjectionManager m = getSystemService(MediaProjectionManager.class);
+        startActivityForResult(Build.VERSION.SDK_INT >= 34
+                ? m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                : m.createScreenCaptureIntent(), 2);
     }
 
     @Override protected void onActivityResult(int q, int code, Intent data) {

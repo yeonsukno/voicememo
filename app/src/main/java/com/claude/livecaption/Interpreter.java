@@ -15,13 +15,11 @@ import org.vosk.Model;
 import org.vosk.Recognizer;
 
 /** 16kHz 모노 소리 → 외국어 글 → 한국어. feed()는 한 스레드에서만, 결과는 메인 스레드로. */
-final class Interpreter {
+final class Interpreter implements Engine {
     static final int RATE = 16000;
     /** 쉬지 않고 말하는 영상에서 자막이 끝없이 길어지지 않게 자르는 길이 */
     private static final int MAX_WORDS = 28;
     private static final long PARTIAL_MS = 600;
-
-    interface Listener { void onText(String source, String korean, boolean done); }
 
     private final Lang lang;
     private final Listener listener;
@@ -50,7 +48,7 @@ final class Interpreter {
         translator = translator(lang);
     }
 
-    void feed(short[] pcm, int n) {
+    @Override public void feed(short[] pcm, int n) {
         if (rec.acceptWaveForm(pcm, n)) { finish(rec.getResult()); return; }
         String p = field(rec.getPartialResult(), "partial");
         if (p.isEmpty() || p.equals(lastPartial)) return;
@@ -61,8 +59,6 @@ final class Interpreter {
         lastPartialAt = now;
         send(lang.clean(p), false);
     }
-
-    void flush() { finish(rec.getFinalResult()); }
 
     private void finish(String json) {
         lastPartial = "";
@@ -93,7 +89,7 @@ final class Interpreter {
     }
 
     /** feed()를 부르던 스레드가 끝난 뒤에 부른다. */
-    void close() {
+    @Override public void close() {
         closed = true;
         rec.close();
         model.close();

@@ -19,8 +19,11 @@ public class DeviceTest {
     @Test public void captionsPlayingAudio() throws Exception {
         Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
         UiDevice d = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
-        c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        UiObject2 b = d.wait(Until.findObject(By.text(Pattern.compile("통역 시작", Pattern.CASE_INSENSITIVE))), 90000);
+        // 다른 시험이 남긴 설정과 섞이지 않게 처음 상태에서 시작
+        c.getSharedPreferences("s", 0).edit().clear().commit();
+        CaptionService.lastSource = CaptionService.lastKorean = "";
+        c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        UiObject2 b = d.wait(Until.findObject(By.text("통역 시작")), 90000);
         shot(d, "1_main");
         assertNotNull("시작 버튼", b);
         b.click();

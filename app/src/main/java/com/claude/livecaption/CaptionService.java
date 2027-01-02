@@ -26,7 +26,14 @@ public class CaptionService extends Service {
     private Thread worker;
     private volatile boolean stop;
     private TextToSpeech tts;
-    private boolean ttsReady, speaking;
+    private boolean ttsReady;
+    private volatile boolean speaking;
+    /** 구글 AI가 통역 중이면 그쪽 한국어 음성을 쓰고, 아니면 폰의 읽어주기를 쓴다 */
+    private volatile boolean cloud;
+    private volatile String cloudFailed;
+    private AudioTrack voice;
+    private final java.util.concurrent.ThreadPoolExecutor voiceOut = new java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
     private SharedPreferences prefs;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -59,10 +66,11 @@ public class CaptionService extends Service {
 
     @SuppressLint("MissingPermission")
     private void listen() {
-        Interpreter in = null;
+        Engine in = null;
         AudioRecord rec = null;
         try {
-            in = new Interpreter(this, Lang.of(prefs.getString("lang", "EN")), this::onText);
+            cloud = prefs.getBoolean("cloud", false) && !prefs.getString("key", "").isEmpty();
+            in = cloud ? online() : local();
             // 음성 안내(ASSISTANT)는 목록에 없으므로 우리가 읽는 한국어가 다시 잡히지 않는다
             AudioPlaybackCaptureConfiguration cfg = new AudioPlaybackCaptureConfiguration.Builder(projection)
                     .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -74,7 +82,7 @@ public class CaptionService extends Service {
                     .setBufferSizeInBytes(Interpreter.RATE * 2 * 5)
                     .setAudioPlaybackCaptureConfig(cfg).build();
             rec.startRecording();
-            say("영상을 재생하면 자막이 나와요. 자막 위를 눌러도 영상이 눌려요.");
+            say(cloud ? "구글 AI에 연결하는 중…" : HINT);
             short[] buf = new short[Interpreter.RATE / 5];
             long quietSince = SystemClock.elapsedRealtime();
             boolean heard = false, warned = false;
@@ -90,6 +98,16 @@ public class CaptionService extends Service {
                     warned = true;
                     say("소리가 잡히지 않아요. 영상이 재생 중인데도 이러면 소리 캡처를 막아 둔 앱이나 영상이에요.");
                 }
+                if (cloudFailed != null) {
+                    String why = cloudFailed;
+                    cloudFailed = null;
+                    in.close();
+                    in = null;
+                    cloud = false;
+                    if (!Models.ready(this, Lang.of(prefs.getString("lang", "EN")))) { say(why); return; }
+                    in = local();
+                    say(why + " 폰 안 통역으로 바꿔서 계속할게요.");
+                }
                 in.feed(buf, n);
             }
         } catch (Exception | UnsatisfiedLinkError e) {
@@ -100,6 +118,38 @@ public class CaptionService extends Service {
         }
     }
 
+    private static final String HINT = "영상을 재생하면 자막이 나와요. 자막 위를 눌러도 영상이 눌려요.";
+
+    private Engine local() throws java.io.IOException {
+        return new Interpreter(this, Lang.of(prefs.getString("lang", "EN")), this::onText);
+    }
+
+    private Engine online() {
+        return new CloudInterpreter(prefs.getString("key", ""), this::onText, new CloudInterpreter.Events() {
+            private boolean told;
+            @Override public void onReady() { if (!told) { told = true; say(HINT); } }
+            @Override public void onFail(String why) { cloudFailed = why; }
+            @Override public void onVoice(byte[] pcm) { playVoice(pcm); }
+        });
+    }
+
+    private void playVoice(byte[] pcm) {
+        if (!speaking || stop) return;
+        voiceOut.execute(() -> {
+            if (!speaking || stop) return;
+            if (voice == null) {
+                voice = new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setBufferSizeInBytes(24000).build();
+                voice.play();
+            }
+            voice.write(pcm, 0, pcm.length);
+        });
+    }
+
     private void say(String s) { main.post(() -> { if (overlay != null) overlay.status(s); }); }
 
     private void onText(String source, String korean, boolean done) {
@@ -108,7 +158,7 @@ public class CaptionService extends Service {
         if (done) {
             lastSource = source;
             lastKorean = korean;
-            if (speaking && ttsReady) {
+            if (speaking && ttsReady && !cloud) {
                 // 밀리면 오래된 문장을 버리고 지금 문장부터 읽는다
                 int mode = tts.isSpeaking() ? pending++ >= 1 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD
                         : TextToSpeech.QUEUE_ADD;
@@ -125,6 +175,7 @@ public class CaptionService extends Service {
         if (overlay != null) overlay.setSpeaking(speaking);
         if (speaking && tts == null) initTts();
         if (!speaking && tts != null) tts.stop();
+        if (!speaking) voiceOut.getQueue().clear();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration n) {
@@ -159,6 +210,9 @@ public class CaptionService extends Service {
         stop = true;
         if (overlay != null) { overlay.hide(); overlay = null; }
         if (tts != null) { tts.shutdown(); tts = null; }
+        voiceOut.getQueue().clear();
+        voiceOut.execute(() -> { if (voice != null) { voice.release(); voice = null; } });
+        voiceOut.shutdown();
         if (projection != null) projection.stop();
         super.onDestroy();
     }
