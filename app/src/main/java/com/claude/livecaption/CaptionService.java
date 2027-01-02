@@ -45,8 +45,7 @@ public class CaptionService extends Service {
         }, main);
 
         speaking = prefs.getBoolean("voice", false);
-        overlay = new Overlay(this, prefs.getInt("size", 20), prefs.getBoolean("source", true),
-                speaking, this::toggleVoice, this::stopSelf);
+        overlay = new Overlay(this, prefs, speaking, this::toggleVoice, this::stopSelf);
         try { overlay.show(); }
         catch (RuntimeException e) { overlay = null; stopSelf(); return START_NOT_STICKY; }
         overlay.status("준비하는 중…");
@@ -126,6 +125,11 @@ public class CaptionService extends Service {
         if (overlay != null) overlay.setSpeaking(speaking);
         if (speaking && tts == null) initTts();
         if (!speaking && tts != null) tts.stop();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration n) {
+        super.onConfigurationChanged(n);
+        if (overlay != null) overlay.reload();
     }
 
     private void initTts() {

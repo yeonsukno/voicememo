@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
@@ -57,22 +58,23 @@ public class MainActivity extends Activity {
         v.addView(toggle("한국어 음성으로 읽어주기", "voice", false));
         v.addView(toggle("원문도 함께 보기", "source", true));
 
-        v.addView(gap(label("자막 크기", 14), 16));
-        SeekBar size = new SeekBar(this);
-        size.setMin(14);
-        size.setMax(34);
-        size.setProgress(prefs.getInt("size", 20));
-        TextView sample = label("자막은 이 크기로 보여요", prefs.getInt("size", 20));
-        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int n, boolean u) {
-                prefs.edit().putInt("size", n).apply();
-                sample.setTextSize(n);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
-        v.addView(gap(size, 8));
+        TextView sample = label("자막은 이렇게 보여요", prefs.getInt("size", 20));
+        sample.setTextColor(Color.WHITE);
+        sample.setShadowLayer(3 * d, 0, d, Color.BLACK);
+        sample.setPadding(p / 2, p / 2, p / 2, p / 2);
+        sample.setBackgroundColor(Overlay.shade(prefs.getInt("clear", Overlay.DEFAULT_CLEAR)));
+        v.addView(gap(label("글자 크기", 14), 16));
+        v.addView(gap(slider("size", Overlay.MIN_SP, Overlay.MAX_SP, 20, sample::setTextSize), 8));
+        v.addView(gap(label("바탕 투명도 (오른쪽으로 갈수록 투명)", 14), 16));
+        v.addView(gap(slider("clear", 0, 100, Overlay.DEFAULT_CLEAR, n -> sample.setBackgroundColor(Overlay.shade(n))), 8));
         v.addView(gap(sample, 8));
+        Button reset = new Button(this);
+        reset.setText("자막 위치와 영역 처음대로");
+        reset.setOnClickListener(x -> {
+            prefs.edit().remove("box_port").remove("box_land").apply();
+            Toast.makeText(this, "처음 위치와 크기로 돌렸어요", Toast.LENGTH_SHORT).show();
+        });
+        v.addView(gap(reset, 8));
 
         start = new Button(this);
         start.setTextSize(18);
@@ -202,6 +204,21 @@ public class MainActivity extends Activity {
         l.topMargin = Math.round(top * getResources().getDisplayMetrics().density);
         v.setLayoutParams(l);
         return v;
+    }
+    private SeekBar slider(String key, int min, int max, int def, java.util.function.IntConsumer show) {
+        SeekBar b = new SeekBar(this);
+        b.setMin(min);
+        b.setMax(max);
+        b.setProgress(prefs.getInt(key, def));
+        b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int n, boolean user) {
+                if (user) prefs.edit().putInt(key, n).apply();
+                show.accept(n);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        return b;
     }
     private View toggle(String s, String key, boolean def) {
         Switch w = new Switch(this);
