@@ -80,7 +80,7 @@ final class Overlay {
         if (k == null || k.startsWith("area_")) { reload(); return; }
         style();
         // 자리를 직접 정한 적이 없으면 글자 크기에 맞춰 두 줄 높이를 다시 잡는다
-        if (!prefs.contains(key())) reload();
+        if (!p.contains(key())) reload();
     };
 
     @SuppressLint("ClickableViewAccessibility")
