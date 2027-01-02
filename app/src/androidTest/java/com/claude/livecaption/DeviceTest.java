@@ -65,7 +65,9 @@ public class DeviceTest {
         dots.click();
         d.wait(Until.findObject(By.text("조절")), 5000).click();
         Thread.sleep(800);
-        UiObject2 corner = d.wait(Until.findObject(By.desc("크기 조절")), 5000);
+        shot(d, "3b_menu");
+        // 안드로이드 11의 접근성 정보는 새로 나타난 창을 늦게 알려 줄 때가 있다
+        UiObject2 corner = d.wait(Until.findObject(By.desc("크기 조절")), 30000);
         assertNotNull("크기 조절 손잡이", corner);
         android.graphics.Point a = corner.getVisibleCenter();
         int dx = d.getDisplayWidth() / 5, dy = d.getDisplayHeight() / 14;
