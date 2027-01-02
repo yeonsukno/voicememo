@@ -184,7 +184,22 @@ public class MapActivity extends Activity {
         under.addView(title);
         under.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         satButton = Ui.round(this, R.drawable.ic_satellite, "위성사진 보기", v -> toggleSatellite());
-        under.addView(satButton);
+        LinearLayout right = Ui.column(this), zoom = Ui.column(this);
+        right.setClipChildren(false);
+        right.addView(satButton);
+        zoom.setBackground(Ui.box(this, Color.WHITE, 0x22000000, 22));
+        zoom.setElevation(Ui.dp(this, 3));
+        zoom.addView(Ui.plain(this, R.drawable.ic_plus, "확대", Ui.INK, v -> zoomBy(1)));
+        View split = new View(this);
+        split.setBackgroundColor(0xFFE4E9EE);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 1));
+        dl.gravity = Gravity.CENTER_HORIZONTAL;
+        zoom.addView(split, dl);
+        zoom.addView(Ui.plain(this, R.drawable.ic_minus, "축소", Ui.INK, v -> zoomBy(-1)));
+        LinearLayout.LayoutParams zl = new LinearLayout.LayoutParams(Ui.dp(this, 44), -2);
+        zl.topMargin = Ui.dp(this, 8);
+        right.addView(zoom, zl);
+        under.addView(right);
         top.addView(under, Ui.top(this, 8));
         area.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
@@ -335,6 +350,11 @@ public class MapActivity extends Activity {
             map.getController().setZoom(17.0);
             map.getController().setCenter(l.get(0));
         } else map.zoomToBoundingBox(box, false, Math.min(Ui.dp(this, 110), Math.min(map.getWidth(), map.getHeight()) / 4));
+    }
+    private void zoomBy(int step) {
+        if (drive.following()) { drive.zoomBy(step); return; }
+        drive.pause();   // 주행 중 손으로 보던 화면이면 다시 따라가는 시간을 늦춘다
+        if (step > 0) map.getController().zoomIn(); else map.getController().zoomOut();
     }
     private boolean hasLocation() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
     private void addMe() {

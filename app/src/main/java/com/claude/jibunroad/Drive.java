@@ -53,7 +53,7 @@ final class Drive implements LocationListener {
     private long touched, lastFix;
     private double lat, lon;            // 화면에 그리는 (부드럽게 이어지는) 위치
     private float bearing;
-    private double kmh;
+    private double kmh, extra;          // extra: + − 버튼으로 바꾼 확대 정도
     private boolean placed;
     private float downX, downY;
 
@@ -95,6 +95,7 @@ final class Drive implements LocationListener {
         on = true;
         paused = false;
         placed = false;
+        extra = 0;
         lastFix = 0;
         announced.clear();
         banner.setVisibility(View.VISIBLE);
@@ -130,6 +131,10 @@ final class Drive implements LocationListener {
         paused = false;
         frame(true);
         a.driveChanged();
+    }
+    void zoomBy(int step) {
+        extra = Math.max(-6, Math.min(2, extra + step));
+        frame(true);
     }
     boolean following() { return on && !paused; }
     boolean isHeadingUp() { return headingUp; }
@@ -205,7 +210,7 @@ final class Drive implements LocationListener {
     private void frame(boolean zoomNow) {
         if (!on || !placed) return;
         if (!paused) {
-            double want = kmh < 35 ? 18 : kmh < 65 ? 17.3 : 16.5, z = map.getZoomLevelDouble();
+            double want = (kmh < 35 ? 18 : kmh < 65 ? 17.3 : 16.5) + extra, z = map.getZoomLevelDouble();
             double zoom = zoomNow || Math.abs(want - z) < 0.02 ? want : z + (want - z) * 0.05;
             if (zoom != z) map.getController().setZoom(zoom);
             map.setMapOrientation(headingUp ? -bearing : 0);

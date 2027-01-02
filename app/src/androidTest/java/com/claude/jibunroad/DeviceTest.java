@@ -65,6 +65,14 @@ public class DeviceTest {
         }
         ui.findObject(q).click();
     }
+    private static android.view.View find(android.view.View v) {
+        if (v instanceof org.osmdroid.views.MapView) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            android.view.View r = find(((android.view.ViewGroup) v).getChildAt(i));
+            if (r != null) return r;
+        }
+        return null;
+    }
     private void open(Class<?> k) { c.startActivity(new Intent(c, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
 
     private void log(String s) {
@@ -225,6 +233,17 @@ public class DeviceTest {
             if (i == 6) { Thread.sleep(4000); in.runOnMainSync(() -> at[0].drive.fix(goal.lat - off, goal.lon - off * 1.26, 11f, 45f)); shot("d1_drive"); }
         }
         shot("d2_near");
+        org.osmdroid.views.MapView mv = (org.osmdroid.views.MapView) find(at[0].getWindow().getDecorView());
+        double z0 = mv.getZoomLevelDouble();
+        menu("축소");
+        Thread.sleep(1000);
+        in.runOnMainSync(() -> at[0].drive.fix(goal.lat, goal.lon, 11f, 45f));
+        Thread.sleep(1500);
+        Log.i("JRTEST", "drive zoom " + z0 + " -> " + mv.getZoomLevelDouble());
+        assertTrue(mv.getZoomLevelDouble() < z0 - 0.5);
+        menu("확대");
+        Thread.sleep(1000);
+        assertTrue(at[0].drive.following());
         assertTrue(at[0].drive.following());
         assertTrue(ui.hasObject(By.desc("배송완료")));
         int before = Store.all(c).size();
@@ -241,6 +260,15 @@ public class DeviceTest {
         menu("주행 모드 끝내기");
         assertTrue(ui.wait(Until.hasObject(By.desc("내 위치")), 4000));
         Drive.testing = false;
+        double z1 = mv.getZoomLevelDouble();
+        menu("축소");
+        Thread.sleep(1500);
+        double z2 = mv.getZoomLevelDouble();
+        menu("확대");
+        Thread.sleep(1500);
+        Log.i("JRTEST", "zoom " + z1 + " -> " + z2 + " -> " + mv.getZoomLevelDouble());
+        assertTrue(z2 < z1 - 0.5 && mv.getZoomLevelDouble() > z2 + 0.5);
+        shot("z_zoom");
         c.getSharedPreferences("app", 0).edit().remove("vworldKey").commit();
         c.getSharedPreferences("app", 0).edit().remove("key").commit();
         open(MainActivity.class);
