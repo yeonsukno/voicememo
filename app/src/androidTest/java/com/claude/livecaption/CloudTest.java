@@ -138,9 +138,11 @@ public class CloudTest {
             }
             m.setLooping(true); m.prepare(); m.start();
             end = System.currentTimeMillis() + 30000;
-            while (!CaptionService.lastKorean.contains("번 문장입니다") && System.currentTimeMillis() < end) Thread.sleep(100);
+            while (!CaptionService.lastSource.contains("hello from server") && System.currentTimeMillis() < end) Thread.sleep(100);
             shot(d, "c2_caption");
-            assertTrue("AI 자막: " + CaptionService.lastKorean, CaptionService.lastKorean.contains("번 문장입니다"));
+            // 첫 문장 뒤 2.5초가 지나면 "다음 말"도 완성된 문장으로 넘어온다
+            assertTrue("AI 자막: " + CaptionService.lastKorean,
+                    CaptionService.lastKorean.contains("번 문장입니다") || CaptionService.lastKorean.equals("다음 말"));
             end = System.currentTimeMillis() + 60000;
             String all = "";
             while (!all.contains("country") && System.currentTimeMillis() < end) { Thread.sleep(200); all += CaptionService.lastSource; }

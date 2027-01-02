@@ -38,6 +38,9 @@ final class Overlay {
     private static final int BAR = 44;
     static final int MIN_SP = 14, MAX_SP = 34;
 
+    /** 시험에서 손잡이 자리를 찾는 데만 쓴다. hide()에서 비운다. */
+    @SuppressLint("StaticFieldLeak") static volatile View cornerView;
+
     private final Context c;
     private final SharedPreferences prefs;
     private final WindowManager wm;
@@ -155,6 +158,7 @@ final class Overlay {
         attached = true;
         wm.addView(bar, barLp);
         wm.addView(corner, cornerLp);
+        cornerView = corner;
         prefs.registerOnSharedPreferenceChangeListener(watch);
         touched();
     }
@@ -162,6 +166,7 @@ final class Overlay {
         if (!attached) return;
         attached = false;
         main.removeCallbacks(fold);
+        cornerView = null;
         prefs.unregisterOnSharedPreferenceChangeListener(watch);
         for (View v : new View[]{root, bar, corner}) if (v.isAttachedToWindow()) wm.removeView(v);
     }
