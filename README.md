@@ -14,3 +14,4 @@ push하면 GitHub Actions가 APK를 만들어 Releases에 올린다.
 - 위성사진: 브이월드 WMTS(Satellite + Hybrid). 인증키는 앱에서 입력한다. 키가 없으면 구글 지도로 연다.
 - 배송지는 폰에만 저장한다. 시험용 송장 그림의 주소는 모두 관공서 주소다.
 - 아이콘: Google Material Icons (Apache License 2.0)
+- 주행 모드: 내 위치 버튼. 길 안내(회전 안내)는 카카오맵·네이버지도·티맵으로 연결한다.
