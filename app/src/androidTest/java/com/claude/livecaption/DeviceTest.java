@@ -83,7 +83,14 @@ public class DeviceTest {
         d.swipe(a.x, a.y, a.x + dx / 2, a.y - d.getDisplayHeight() / 4, 30);
         Thread.sleep(800);
         assertTrue("이동", Float.parseFloat(p.getString("box_port", "0,1").split(",")[1]) < .5f);
-        d.wait(Until.findObject(By.text("조절")), 10000).click();
+        shot(d, "4b_moved");
+        UiObject2 adj = d.wait(Until.findObject(By.text("조절")), 10000);
+        if (adj == null) {
+            StringBuilder seen = new StringBuilder("실행 " + CaptionService.running + " 자리 " + p.getString("box_port", "") + " 화면: ");
+            for (UiObject2 o : d.findObjects(By.text(Pattern.compile("(?s).+")))) seen.append(o.getText()).append(o.getVisibleBounds()).append(" | ");
+            fail("옮긴 뒤 조절 버튼 없음. " + seen);
+        }
+        adj.click();
         d.setOrientationLeft();
         Thread.sleep(3000);
         shot(d, "5_land");
