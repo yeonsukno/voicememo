@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.claude.livecaption'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.claude.livecaption'
+        minSdk 29
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            if (project.hasProperty('emulator')) abiFilters 'x86_64'
+        }
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    signingConfigs {
+        fixed {
+            storeFile file('app.keystore')
+            storePassword 'livecaption'
+            keyAlias 'livecaption'
+            keyPassword 'livecaption'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.fixed }
+        release { minifyEnabled false; signingConfig signingConfigs.fixed }
+    }
+    lint { checkReleaseBuilds false; checkOnly 'NewApi'; abortOnError true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+}
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.47@aar'
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test:core:1.5.0'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.2.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
+}

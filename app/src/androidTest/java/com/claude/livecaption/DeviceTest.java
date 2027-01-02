@@ -1,0 +1,58 @@
+package com.claude.livecaption;
+
+import static org.junit.Assert.*;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.content.res.AssetFileDescriptor;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.*;
+import java.util.regex.Pattern;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+/** 앱 시작 → 파일 내려받기 → 화면 공유 동의 → 다른 소리 재생 → 한국어 자막까지 전체 흐름. */
+@RunWith(AndroidJUnit4.class)
+public class DeviceTest {
+    @Test public void captionsPlayingAudio() throws Exception {
+        Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        UiDevice d = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        UiObject2 b = d.wait(Until.findObject(By.text(Pattern.compile("통역 시작", Pattern.CASE_INSENSITIVE))), 20000);
+        assertNotNull("시작 버튼", b);
+        shot(d, "1_main");
+        b.click();
+        UiObject2 ok = d.wait(Until.findObject(By.res("android", "button1")), 300000);
+        shot(d, "2_consent");
+        assertNotNull("화면 공유 동의 창", ok);
+        ok.click();
+        long end = System.currentTimeMillis() + 30000;
+        while (!CaptionService.running && System.currentTimeMillis() < end) Thread.sleep(200);
+        assertTrue("서비스 실행", CaptionService.running);
+        Thread.sleep(6000);
+        MediaPlayer m = new MediaPlayer();
+        m.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
+        try (AssetFileDescriptor f = InstrumentationRegistry.getInstrumentation().getContext().getAssets().openFd("speech.wav")) {
+            m.setDataSource(f.getFileDescriptor(), f.getStartOffset(), f.getLength());
+        }
+        m.setLooping(true);
+        m.prepare();
+        m.start();
+        end = System.currentTimeMillis() + 90000;
+        while (CaptionService.lastKorean.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(300);
+        shot(d, "3_caption");
+        m.release();
+        android.util.Log.i("LiveCaptionTest", CaptionService.lastSource + " => " + CaptionService.lastKorean);
+        assertTrue("인식: " + CaptionService.lastSource, CaptionService.lastSource.contains("country"));
+        assertTrue("번역: " + CaptionService.lastKorean, CaptionService.lastKorean.matches("(?s).*[가-힣].*"));
+        c.stopService(new Intent(c, CaptionService.class));
+        Thread.sleep(2000);
+        assertFalse(CaptionService.running);
+    }
+    private static void shot(UiDevice d, String n) { shell(d, n); }
+    private static void shell(UiDevice d, String n) {
+        try { d.executeShellCommand("screencap -p /sdcard/" + n + ".png"); } catch (Exception ignored) { }
+    }
+}
