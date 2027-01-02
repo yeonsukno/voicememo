@@ -4,7 +4,10 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -241,10 +244,9 @@ final class Overlay {
     private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(Math.max(lo, hi), v)); }
     private int px(float v) { return Math.round(v * dp); }
     private TextView text(int sp, int color) {
-        TextView t = new TextView(c);
+        TextView t = new Outlined(c, px(3));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setShadowLayer(px(2.5f), 0, px(1), Color.BLACK); // 바탕이 투명해도 글자가 보이게
         return t;
     }
     private TextView button(String s, Runnable r) {
@@ -275,5 +277,27 @@ final class Overlay {
         r.addView(label, new LinearLayout.LayoutParams(px(92), -2));
         r.addView(b, new LinearLayout.LayoutParams(0, px(48), 1));
         return r;
+    }
+
+    /** 바탕이 투명해도 읽히도록 검은 테두리를 두른 글자 */
+    @SuppressLint({"AppCompatCustomView", "ViewConstructor"})
+    static final class Outlined extends TextView {
+        private final float edge;
+        private boolean drawing;
+        Outlined(Context c, float edge) { super(c); this.edge = edge; }
+        @Override public void invalidate() { if (!drawing) super.invalidate(); }
+        @Override protected void onDraw(Canvas k) {
+            drawing = true;
+            ColorStateList fill = getTextColors();
+            getPaint().setStyle(Paint.Style.STROKE);
+            getPaint().setStrokeJoin(Paint.Join.ROUND);
+            getPaint().setStrokeWidth(edge);
+            setTextColor(Color.BLACK);
+            super.onDraw(k);
+            getPaint().setStyle(Paint.Style.FILL);
+            setTextColor(fill);
+            super.onDraw(k);
+            drawing = false;
+        }
     }
 }

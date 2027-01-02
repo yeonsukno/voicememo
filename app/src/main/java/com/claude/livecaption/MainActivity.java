@@ -75,9 +75,10 @@ public class MainActivity extends Activity {
         v.addView(toggle("한국어 음성으로 읽어주기", "voice", false));
         v.addView(toggle("원문도 함께 보기", "source", true));
 
-        TextView sample = label("자막은 이렇게 보여요", prefs.getInt("size", 20));
+        TextView sample = new Overlay.Outlined(this, 3 * d);
+        sample.setText("자막은 이렇게 보여요");
+        sample.setTextSize(prefs.getInt("size", 20));
         sample.setTextColor(Color.WHITE);
-        sample.setShadowLayer(3 * d, 0, d, Color.BLACK);
         sample.setPadding(p / 2, p / 2, p / 2, p / 2);
         sample.setBackgroundColor(Overlay.shade(prefs.getInt("clear", Overlay.DEFAULT_CLEAR)));
         v.addView(gap(label("글자 크기", 14), 16));
