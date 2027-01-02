@@ -218,7 +218,11 @@ public class DeviceTest {
         // 주행 모드: 먼저 가상 GPS, 다음은 움직이는 위치를 직접 넣는다
         menu("카드 닫기");
         menu("내 위치");
-        Log.i("JRTEST", "drive real gps " + ui.wait(Until.hasObject(By.textStartsWith("직선")), 40000));
+        Log.i("JRTEST", "drive real gps " + ui.wait(Until.hasObject(By.text("다음 · 다문리 763")), 40000)
+            + " road " + ui.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("[\\d.]+k?m · .*분"))), 20000) + " asked " + Way.asked);
+        menu("전체 보기");
+        Thread.sleep(3000);
+        shot("w1_fit");
         Drive.testing = true;
         Store.Item goal = Store.route(c).get(0);
         MapActivity[] at = new MapActivity[1];
@@ -244,6 +248,8 @@ public class DeviceTest {
         menu("확대");
         Thread.sleep(1000);
         assertTrue(at[0].drive.following());
+        Log.i("JRTEST", "asked after drive " + Way.asked);
+        assertTrue(Way.asked <= 4);
         assertTrue(at[0].drive.following());
         assertTrue(ui.hasObject(By.desc("배송완료")));
         int before = Store.all(c).size();
@@ -269,6 +275,12 @@ public class DeviceTest {
         Log.i("JRTEST", "zoom " + z1 + " -> " + z2 + " -> " + mv.getZoomLevelDouble());
         assertTrue(z2 < z1 - 0.5 && mv.getZoomLevelDouble() > z2 + 0.5);
         shot("z_zoom");
+        menu("배송 목록");
+        tap("학동로 426");
+        Log.i("JRTEST", "card road " + ui.wait(Until.hasObject(By.textStartsWith("도로로")), 20000));
+        menu("전체 보기");
+        Thread.sleep(3000);
+        shot("w2_card");
         c.getSharedPreferences("app", 0).edit().remove("vworldKey").commit();
         c.getSharedPreferences("app", 0).edit().remove("key").commit();
         open(MainActivity.class);

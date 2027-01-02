@@ -118,6 +118,7 @@ final class Drive implements LocationListener {
         banner.setVisibility(View.GONE);
         a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         map.setMapOrientation(0);
+        a.way.clear();
         a.driveChanged();
     }
     /** 손으로 지도를 움직이면 잠시 멈췄다가 10초 뒤 다시 따라간다 */
@@ -204,6 +205,8 @@ final class Drive implements LocationListener {
             });
             anim.start();
         }
+        Store.Item x = next();
+        if (x != null) a.way.to(x, la, lo); else a.way.clear();
         near(la, lo);
         show();
     }
@@ -242,8 +245,11 @@ final class Drive implements LocationListener {
         if (lost) { far.setText(lastFix == 0 ? "GPS 신호를 찾는 중…" : "GPS 신호가 약해요"); return; }
         if (x == null) { far.setText("배송지 없음"); return; }
         double d = dist(x);
-        far.setText("직선 " + (d < 1000 ? Math.round(d / 10) * 10 + "m" : String.format(Locale.KOREA, "%.1fkm", d / 1000)));
-        float to = (float) new GeoPoint(lat, lon).bearingTo(new GeoPoint(x.lat, x.lon));
+        RoadPath p = a.way.ready(x);
+        far.setText(p == null ? "직선 " + Way.distance(d) : Way.distance(p.left()) + " · " + Way.minutes(p.leftSeconds()));
+        // 경로가 있으면 조금 앞의 길 쪽을, 없으면 배송지 쪽을 가리킨다
+        double[] aim = p != null && p.left() > 60 ? p.ahead(50) : new double[]{x.lat, x.lon};
+        float to = (float) new GeoPoint(lat, lon).bearingTo(new GeoPoint(aim[0], aim[1]));
         arrow.setRotation(to - (headingUp ? bearing : 0));
     }
     private void near(double la, double lo) {

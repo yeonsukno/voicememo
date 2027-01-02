@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -73,6 +74,8 @@ public class MapActivity extends Activity {
     private ImageView satButton, hereButton, compass;
     private LinearLayout bar, nav;
     Drive drive;
+    Way way;
+    private TextView wayCredit, wayInfo;
     private TilesOverlay labels;
     private MapTileProviderBasic labelTiles;
     private Runnable afterPermission;
@@ -105,6 +108,7 @@ public class MapActivity extends Activity {
     }
     @Override protected void onDestroy() {
         drive.close();
+        way.close();
         map.onDetach();
         if (labelTiles != null) labelTiles.detach();
         work.shutdown();
@@ -149,7 +153,13 @@ public class MapActivity extends Activity {
         map.getController().setCenter(new GeoPoint(37.49, 127.49));
         area.addView(map, new FrameLayout.LayoutParams(-1, -1));
 
+        way = new Way(this, this::wayChanged);
         drive = new Drive(this, map);
+        wayCredit = Ui.text(this, "경로 © FOSSGIS · OSRM", 10, Ui.INK, false);
+        wayCredit.setVisibility(View.GONE);
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        cl.setMargins(Ui.dp(this, 4), 0, 0, Ui.dp(this, 20));
+        area.addView(wayCredit, cl);
 
         // 위: 검색창과 남은 개수
         LinearLayout top = Ui.column(this);
@@ -269,13 +279,16 @@ public class MapActivity extends Activity {
         map.getOverlays().add(new CopyrightOverlay(this));
         List<Store.Item> route = Store.route(this);
         if (route.size() > 1) {
-            Polyline way = new Polyline(map);
-            for (Store.Item x : route) way.addPoint(new GeoPoint(x.lat, x.lon));
-            way.getOutlinePaint().setColor(0x9914509B);
-            way.getOutlinePaint().setStrokeWidth(Ui.dp(this, 3));
-            way.setInfoWindow(null);
-            map.getOverlays().add(way);
+            // 배송지끼리의 순서는 점선으로, 실제 갈 길은 녹색 실선으로 구분한다
+            Polyline links = new Polyline(map);
+            for (Store.Item x : route) links.addPoint(new GeoPoint(x.lat, x.lon));
+            links.getOutlinePaint().setColor(0x8814509B);
+            links.getOutlinePaint().setStrokeWidth(Ui.dp(this, 2));
+            links.getOutlinePaint().setPathEffect(new DashPathEffect(new float[]{Ui.dp(this, 6), Ui.dp(this, 6)}, 0));
+            links.setInfoWindow(null);
+            map.getOverlays().add(links);
         }
+        map.getOverlays().add(way);
         if (me != null && !drive.on) map.getOverlays().add(me);
         // 다음에 갈 핀이 맨 위에 보이게 뒤 순서부터 그린다
         List<Store.Item> draw = new ArrayList<>(all);
@@ -577,6 +590,8 @@ public class MapActivity extends Activity {
         head.addView(Ui.plain(this, R.drawable.ic_close, "카드 닫기", Ui.SUB, v -> hideCard()));
         card.addView(head);
         if (!x.other.isEmpty()) card.addView(Ui.text(this, x.other, 14, Ui.SUB, false), Ui.top(this, 2));
+        wayInfo = Ui.text(this, "", 14, 0xFF0B7A3B, true);
+        card.addView(wayInfo, Ui.top(this, 2));
         if (x.count > 1) card.addView(Ui.text(this, "이 주소로 " + x.count + "개", 14, Ui.INK, false), Ui.top(this, 2));
         if (!x.sure) card.addView(Ui.text(this, "보내는분 주소일 수 있어요. 송장을 확인하세요.", 14, Ui.WARN, true), Ui.top(this, 2));
         if (!x.note.isEmpty()) card.addView(Ui.text(this, x.note, 14, x.state == Store.EXACT ? Ui.SUB : Ui.WARN, false), Ui.top(this, 2));
@@ -591,10 +606,31 @@ public class MapActivity extends Activity {
         for (int i = 1; i < row.getChildCount(); i++) ((LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams()).leftMargin = 0;
         row.setPadding(0, 0, Ui.dp(this, 10), 0);
         card.addView(row, Ui.top(this, 6));
+        // 주행 중이 아니면 고른 배송지까지의 길을 그린다
+        double[] at = drive.on || !x.onMap() || !hasLocation() ? null : here();
+        if (at != null) way.to(x, at[0], at[1]);
+        else if (!drive.on) way.clear();
+        wayChanged();
         card.setVisibility(View.VISIBLE);
         undo.setVisibility(View.GONE);
     }
-    private void hideCard() { open = null; card.setVisibility(View.GONE); }
+    private void hideCard() {
+        open = null;
+        card.setVisibility(View.GONE);
+        if (!drive.on) { way.clear(); wayChanged(); }
+    }
+    /** 경로가 새로 왔거나 지워졌을 때 */
+    private void wayChanged() {
+        if (isDestroyed()) return;
+        wayCredit.setVisibility(way.visible() ? View.VISIBLE : View.GONE);
+        RoadPath p = way.ready(open);
+        if (wayInfo != null) {
+            wayInfo.setText(p == null ? "" : "도로로 " + Way.distance(p.left()) + " · 약 " + Way.minutes(p.leftSeconds()));
+            wayInfo.setVisibility(p == null ? View.GONE : View.VISIBLE);
+        }
+        drive.show();
+        map.invalidate();
+    }
     private void done(Store.Item x) {
         boolean routed = Store.route(this).contains(x);
         Store.remove(x);
