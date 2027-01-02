@@ -52,7 +52,7 @@ public class CloudTest {
     void serve(boolean quotaLater) throws Exception {
         web = new MockWebServer();
         final int[] n = {0};
-        web.setDispatcher(new Dispatcher() {
+        web.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
             @Override public synchronized MockResponse dispatch(RecordedRequest r) {
                 if ("bad".equals(r.getHeader("x-goog-api-key"))) return new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
                     @Override public void onMessage(WebSocket w, String s) { w.close(1007, "API key not valid. Please pass a valid API key."); }
