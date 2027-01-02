@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 7.0에는 Let's Encrypt 루트 인증서가 없어 경로 서버에만 함께 믿게 한다 -->
+<!-- Android 7.1.0 이하에는 Let's Encrypt 루트 인증서가 없어 경로 서버에만 함께 믿게 한다. 7.0은 암호 방식이 안 맞아 그래도 연결되지 않는다(직선으로 안내) -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">routing.openstreetmap.de</domain>

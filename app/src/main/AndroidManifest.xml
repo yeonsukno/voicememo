@@ -15,12 +15,13 @@
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="tmap"/></intent>
     </queries>
     <application
-        android:label="지번→도로명"
-        android:icon="@mipmap/ic_launcher"
+        android:label="우체국 배송지도"
+        android:icon="@mipmap/ic_map"
         android:networkSecurityConfig="@xml/network"
         android:allowBackup="false"
         android:theme="@style/AppTheme">
         <activity android:name=".MainActivity" android:exported="true"
+            android:label="지번→도로명" android:icon="@mipmap/ic_launcher"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize|stateHidden">
@@ -41,6 +42,8 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
+                <!-- 설치·업데이트 뒤 “열기”가 이 화면을 열게 한다 -->
+                <category android:name="android.intent.category.INFO"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <intent-filter>

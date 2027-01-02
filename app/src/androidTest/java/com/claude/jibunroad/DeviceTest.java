@@ -81,14 +81,8 @@ public class DeviceTest {
         Log.i("JRTEST", b.toString());
     }
     @Test public void all() throws Exception {
-        for (java.net.InetAddress ia : java.net.InetAddress.getAllByName("routing.openstreetmap.de")) {
-            try (java.net.Socket k = new java.net.Socket()) {
-                k.connect(new java.net.InetSocketAddress(ia, 443), 6000);
-                javax.net.ssl.SSLSocket t = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(k, "routing.openstreetmap.de", 443, true);
-                t.startHandshake();
-                Log.i("JRTEST", "net " + ia + " ok " + t.getSession().getProtocol() + " " + t.getSession().getCipherSuite());
-            } catch (Exception e) { Log.i("JRTEST", "net " + ia + " " + e + " / " + e.getCause()); }
-        }
+        Intent after = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        assertEquals(MapActivity.class.getName(), after.getComponent().getClassName());
         Ocr ocr = new Ocr();
         LabelReader.Found a = read(ocr, "label_a.jpg"), b = read(ocr, "label_b.jpg");
         assertNotNull(a);
