@@ -10,12 +10,17 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.hardware.input.InputManager;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -23,16 +28,27 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-/** 다른 앱 위에 뜨는 자막 상자. 끌면 옮겨지고, 오른쪽 아래 모서리를 끌면 크기가 바뀐다. */
+/**
+ * 다른 앱 위에 뜨는 자막 상자. 창 세 개로 나뉜다.
+ * 글(body)은 터치를 아래 앱으로 흘려보내서 유튜브의 두 번 누르기 같은 동작이 그대로 된다.
+ * 메뉴(bar)와 크기 손잡이(corner)만 터치를 받고, 쓰지 않으면 메뉴는 ⋯ 하나로 접힌다.
+ */
 final class Overlay {
     static final int DEFAULT_CLEAR = 15;
+    private static final int BAR = 44;
     static final int MIN_SP = 14, MAX_SP = 34;
 
     private final Context c;
     private final SharedPreferences prefs;
     private final WindowManager wm;
-    private final WindowManager.LayoutParams lp;
-    private final FrameLayout root;
+    private static final long FOLD_MS = 5000;
+    private final WindowManager.LayoutParams lp, barLp, cornerLp;
+    private final FrameLayout root, bar;
+    private final LinearLayout open, lines;
+    private final TextView dots, corner;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable fold = this::fold;
+    private boolean folded;
     private final LinearLayout panel;
     private final ScrollView scroll;
     private final TextView prev, now, src, voice, clearLabel, sizeLabel;
@@ -59,23 +75,30 @@ final class Overlay {
         bg.setCornerRadius(px(12));
         root = new FrameLayout(c);
         root.setBackground(bg);
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(px(14), 0, px(6), px(8));
-        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout bar = new LinearLayout(c);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar = new FrameLayout(c);
+        open = new LinearLayout(c);
+        open.setOrientation(LinearLayout.VERTICAL);
+        open.setPadding(px(14), 0, px(6), 0);
+        LinearLayout top = new LinearLayout(c);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         TextView grip = text(12, 0xFFCCCCCC);
         grip.setText("끌어서 옮기기");
         grip.setSingleLine(true);
         grip.setEllipsize(TextUtils.TruncateAt.END);
-        bar.addView(grip, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(button("조절", this::togglePanel));
+        top.addView(grip, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(button("조절", this::togglePanel));
         voice = button("", onVoice);
-        bar.addView(voice);
-        bar.addView(button("닫기", onClose));
-        col.addView(bar);
+        top.addView(voice);
+        top.addView(button("닫기", onClose));
+        open.addView(top, new LinearLayout.LayoutParams(-1, px(BAR)));
+        bar.addView(open, new FrameLayout.LayoutParams(-1, -1));
+        dots = text(20, Color.WHITE);
+        dots.setText("⋯");
+        dots.setContentDescription("자막 메뉴");
+        dots.setGravity(Gravity.CENTER);
+        dots.setVisibility(View.GONE);
+        bar.addView(dots, new FrameLayout.LayoutParams(-1, -1));
 
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -86,12 +109,11 @@ final class Overlay {
         sizeBar = slider("size", MIN_SP, MAX_SP);
         panel.addView(row(clearLabel, clearBar));
         panel.addView(row(sizeLabel, sizeBar));
-        col.addView(panel, new LinearLayout.LayoutParams(-1, panelH));
+        open.addView(panel, new LinearLayout.LayoutParams(-1, panelH));
 
-        LinearLayout lines = new LinearLayout(c);
+        lines = new LinearLayout(c);
         lines.setOrientation(LinearLayout.VERTICAL);
         lines.setGravity(Gravity.BOTTOM);
-        lines.setPadding(0, 0, px(30), 0);
         prev = text(16, 0xFFCFCFCF);
         now = text(20, Color.WHITE);
         src = text(12, 0xFFA9D2E0);
@@ -99,33 +121,31 @@ final class Overlay {
         lines.addView(prev);
         lines.addView(now);
         lines.addView(src);
-        // 상자보다 글이 길면 최근 줄이 보이게 늘 맨 아래를 보여준다. 손으로 미는 동작은 상자 이동에 양보한다.
-        scroll = new ScrollView(c) {
-            @Override public boolean onInterceptTouchEvent(MotionEvent e) { return false; }
-            @Override public boolean onTouchEvent(MotionEvent e) { return false; }
-        };
+        // 상자보다 글이 길면 최근 줄이 보이게 늘 맨 아래를 보여준다
+        scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(lines);
         lines.addOnLayoutChangeListener((v, a, b, d, e, f, g, i, j) -> scroll.post(this::toEnd));
         scroll.addOnLayoutChangeListener((v, a, b, d, e, f, g, i, j) -> scroll.post(this::toEnd));
-        col.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        TextView corner = text(20, 0xFFDDDDDD);
+        corner = text(20, 0xFFDDDDDD);
         corner.setText("◢");
         corner.setContentDescription("크기 조절");
         corner.setGravity(Gravity.BOTTOM | Gravity.END);
         corner.setPadding(0, 0, px(5), px(2));
-        root.addView(corner, new FrameLayout.LayoutParams(px(48), px(48), Gravity.BOTTOM | Gravity.END));
         setSpeaking(speaking);
 
-        lp = new WindowManager.LayoutParams(1, 1,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        drag(root, false);
-        drag(corner, true);
+        lp = params(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        // 안드로이드 12부터는 이 값보다 진한 창 아래로는 터치가 넘어가지 않는다
+        if (Build.VERSION.SDK_INT >= 31)
+            lp.alpha = Math.min(1f, c.getSystemService(InputManager.class).getMaximumObscuringOpacityForTouch());
+        barLp = params(0);
+        cornerLp = params(0);
+        drag(bar, false, null);
+        drag(dots, false, this::unfold);
+        drag(corner, true, null);
         style();
         load();
     }
@@ -133,13 +153,40 @@ final class Overlay {
     void show() {
         wm.addView(root, lp);
         attached = true;
+        wm.addView(bar, barLp);
+        wm.addView(corner, cornerLp);
         prefs.registerOnSharedPreferenceChangeListener(watch);
+        touched();
     }
     void hide() {
         if (!attached) return;
         attached = false;
+        main.removeCallbacks(fold);
         prefs.unregisterOnSharedPreferenceChangeListener(watch);
-        wm.removeView(root);
+        for (View v : new View[]{root, bar, corner}) if (v.isAttachedToWindow()) wm.removeView(v);
+    }
+    private WindowManager.LayoutParams params(int extra) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(1, 1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | extra,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP | Gravity.START;
+        return p;
+    }
+
+    /** 메뉴를 만질 때마다 접히는 시간을 미룬다. 조절 줄을 펴 둔 동안은 접지 않는다. */
+    private void touched() {
+        main.removeCallbacks(fold);
+        if (panel.getVisibility() != View.VISIBLE) main.postDelayed(fold, FOLD_MS);
+    }
+    private void fold() { setFolded(true); }
+    private void unfold() { setFolded(false); touched(); }
+    private void setFolded(boolean f) {
+        folded = f;
+        open.setVisibility(f ? View.GONE : View.VISIBLE);
+        dots.setVisibility(f ? View.VISIBLE : View.GONE);
+        corner.setVisibility(f ? View.GONE : View.VISIBLE);
+        apply();
     }
     /** 화면을 돌리면 그 방향에서 쓰던 자리로 */
     void reload() { load(); apply(); }
@@ -154,11 +201,12 @@ final class Overlay {
         if (done) doneText = korean;
     }
 
-    private void toEnd() { scroll.scrollTo(0, Math.max(0, scroll.getChildAt(0).getHeight() - scroll.getHeight())); }
+    private void toEnd() { scroll.scrollTo(0, Math.max(0, lines.getHeight() + scroll.getPaddingTop() + scroll.getPaddingBottom() - scroll.getHeight())); }
 
     private void togglePanel() {
         panel.setVisibility(panel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
         apply();
+        touched();
     }
 
     private void style() {
@@ -211,19 +259,40 @@ final class Overlay {
         lp.y = Math.min(y, m.heightPixels - full);
         lp.width = w;
         lp.height = full;
+        int barH = px(BAR) + full - h;
+        barLp.width = folded ? px(48) : w;
+        barLp.height = folded ? px(BAR) : barH;
+        barLp.x = folded ? x + w - px(48) : x;
+        barLp.y = lp.y;
+        cornerLp.width = cornerLp.height = px(48);
+        cornerLp.x = x + w - px(48);
+        cornerLp.y = lp.y + full - px(48);
+        if (folded) scroll.setPadding(px(14), px(6), px(44), px(8));
+        else scroll.setPadding(px(14), barH, px(36), px(8));
     }
-    private void apply() { limit(); if (attached) wm.updateViewLayout(root, lp); }
+    private void apply() {
+        limit();
+        if (!attached) return;
+        wm.updateViewLayout(root, lp);
+        wm.updateViewLayout(bar, barLp);
+        wm.updateViewLayout(corner, cornerLp);
+    }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void drag(View v, boolean resize) {
+    private void drag(View v, boolean resize, Runnable tap) {
         final float[] s = new float[4];
+        final boolean[] moved = {false};
+        final int slop = ViewConfiguration.get(c).getScaledTouchSlop();
         v.setOnTouchListener((q, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     s[0] = e.getRawX(); s[1] = e.getRawY();
+                    moved[0] = false;
                     s[2] = resize ? w : x; s[3] = resize ? h : y;
                     break;
                 case MotionEvent.ACTION_MOVE:
+                    if (!moved[0] && Math.hypot(e.getRawX() - s[0], e.getRawY() - s[1]) < slop) break;
+                    moved[0] = true;
                     int a = Math.round(s[2] + e.getRawX() - s[0]), b = Math.round(s[3] + e.getRawY() - s[1]);
                     if (resize) {
                         // 왼쪽 위는 그대로 두고 화면 끝까지만 늘린다
@@ -234,9 +303,11 @@ final class Overlay {
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    save();
+                    if (moved[0]) save();
+                    else if (tap != null && e.getActionMasked() == MotionEvent.ACTION_UP) tap.run();
                     break;
             }
+            touched();
             return true;
         });
     }
@@ -256,7 +327,7 @@ final class Overlay {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(px(44));
         t.setPadding(px(9), 0, px(9), 0);
-        t.setOnClickListener(v -> r.run());
+        t.setOnClickListener(v -> { r.run(); if (attached) touched(); });
         return t;
     }
     private SeekBar slider(String key, int min, int max) {

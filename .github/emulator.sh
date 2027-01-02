@@ -8,7 +8,7 @@ adb shell settings put global hide_error_dialogs 1
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
 adb logcat -c
 adb shell am instrument -w com.claude.livecaption.test/androidx.test.runner.AndroidJUnitRunner | tee shots/result.txt
-for n in 1_main 2_consent 3_caption 4_adjust 4b_moved 5_land; do adb pull /sdcard/$n.png shots/; done
+for n in 1_main 2_consent 3_caption 4_adjust 4b_moved 5_land 6_over 7_passed; do adb pull /sdcard/$n.png shots/; done
 adb logcat -d > shots/logcat.txt
 grep LiveCaptionTest shots/logcat.txt
 grep -iE "AndroidRuntime|MlKit|Translat|DownloadManager|DownloadProvider|CaptionService" shots/logcat.txt | tail -60

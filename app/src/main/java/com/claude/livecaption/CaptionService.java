@@ -74,7 +74,7 @@ public class CaptionService extends Service {
                     .setBufferSizeInBytes(Interpreter.RATE * 2 * 5)
                     .setAudioPlaybackCaptureConfig(cfg).build();
             rec.startRecording();
-            say("영상을 재생하면 자막이 나와요");
+            say("영상을 재생하면 자막이 나와요. 자막 위를 눌러도 영상이 눌려요.");
             short[] buf = new short[Interpreter.RATE / 5];
             long quietSince = SystemClock.elapsedRealtime();
             boolean heard = false, warned = false;

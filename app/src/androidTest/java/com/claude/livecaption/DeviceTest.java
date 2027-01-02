@@ -60,6 +60,11 @@ public class DeviceTest {
         assertTrue("번역: " + ko, ko.matches("(?s).*[가-힣].*"));
         // 영역과 투명도 조절
         android.content.SharedPreferences p = c.getSharedPreferences("s", 0);
+        UiObject2 dots = d.wait(Until.findObject(By.desc("자막 메뉴")), 10000);
+        assertNotNull("접힌 메뉴", dots);
+        dots.click();
+        d.wait(Until.findObject(By.text("조절")), 5000).click();
+        Thread.sleep(800);
         UiObject2 corner = d.wait(Until.findObject(By.desc("크기 조절")), 5000);
         assertNotNull("크기 조절 손잡이", corner);
         android.graphics.Point a = corner.getVisibleCenter();
@@ -69,7 +74,6 @@ public class DeviceTest {
         String[] v = p.getString("box_port", "0,0,0,0").split(",");
         assertEquals("가로", .76f, Float.parseFloat(v[2]), .05f);
         assertTrue("세로 " + v[3], Float.parseFloat(v[3]) < .19f);
-        d.wait(Until.findObject(By.text("조절")), 10000).click();
         UiObject2 bar = d.wait(Until.findObject(By.desc("바탕 투명도")), 5000);
         assertNotNull("투명도 막대", bar);
         android.graphics.Rect r = bar.getVisibleBounds();
@@ -78,21 +82,36 @@ public class DeviceTest {
         int clear = p.getInt("clear", -1);
         assertTrue("투명도 " + clear, clear > 60 && clear < 90);
         shot(d, "4_adjust");
-        d.wait(Until.findObject(By.text("조절")), 10000).click();
-        Thread.sleep(800);
-        UiObject2 grip = d.wait(Until.findObject(By.text("끌어서 옮기기")), 10000);
-        a = grip.getVisibleCenter();
+        d.wait(Until.findObject(By.text("조절")), 5000).click();
+        Thread.sleep(500);
+        a = d.wait(Until.findObject(By.text("끌어서 옮기기")), 5000).getVisibleCenter();
         d.swipe(a.x, a.y, a.x + dx / 2, a.y - d.getDisplayHeight() / 4, 30);
         Thread.sleep(800);
         assertTrue("이동", Float.parseFloat(p.getString("box_port", "0,1").split(",")[1]) < .5f);
+        Thread.sleep(6000);
         shot(d, "4b_moved");
         d.setOrientationLeft();
         Thread.sleep(3000);
         shot(d, "5_land");
-        assertNotNull("가로 화면 자막", d.wait(Until.findObject(By.desc("크기 조절")), 10000));
         d.setOrientationNatural();
         d.unfreezeRotation();
+
+        // 자막 글 위를 눌러도 아래 앱(설정)이 눌리는지. 바탕이 가장 진한 상태에서 본다.
+        c.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        UiObject2 item = d.wait(Until.findObject(By.text(Pattern.compile("Apps.*"))), 20000);
+        assertNotNull("설정 항목", item);
         Thread.sleep(1500);
+        android.graphics.Point t = d.findObject(By.text(Pattern.compile("Apps.*"))).getVisibleCenter();
+        float hh = .22f, yy = (float) t.y / d.getDisplayHeight() - .6f * hh;
+        p.edit().putInt("clear", 0).putString("box_port", ".02," + yy + ",.96," + hh).commit();
+        Thread.sleep(1500);
+        shot(d, "6_over");
+        d.click(t.x, t.y);
+        boolean passed = d.wait(Until.gone(By.text(Pattern.compile("(?i)search settings"))), 8000);
+        shot(d, "7_passed");
+        assertTrue("자막 아래 앱으로 터치 전달", passed);
+        assertEquals("자막 자리는 그대로", yy, Float.parseFloat(p.getString("box_port", "0,0").split(",")[1]), .001f);
         m.release();
         c.stopService(new Intent(c, CaptionService.class));
         Thread.sleep(2000);
