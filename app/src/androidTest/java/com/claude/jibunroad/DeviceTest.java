@@ -224,6 +224,7 @@ public class DeviceTest {
         Thread.sleep(3000);
         shot("w1_fit");
         Drive.testing = true;
+        int askedBefore = Way.asked;
         Store.Item goal = Store.route(c).get(0);
         MapActivity[] at = new MapActivity[1];
         in.runOnMainSync(() -> {
@@ -249,7 +250,7 @@ public class DeviceTest {
         Thread.sleep(1000);
         assertTrue(at[0].drive.following());
         Log.i("JRTEST", "asked after drive " + Way.asked);
-        assertTrue(Way.asked <= 4);
+        assertTrue(Way.asked - askedBefore <= 3);
         assertTrue(at[0].drive.following());
         assertTrue(ui.hasObject(By.desc("배송완료")));
         int before = Store.all(c).size();

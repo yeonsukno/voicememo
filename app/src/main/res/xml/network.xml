@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7.0에는 Let's Encrypt 루트 인증서가 없어 경로 서버에만 함께 믿게 한다 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">routing.openstreetmap.de</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="@raw/isrg_root_x1"/>
+            <certificates src="@raw/isrg_root_x2"/>
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

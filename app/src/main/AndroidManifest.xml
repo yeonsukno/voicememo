@@ -17,6 +17,7 @@
     <application
         android:label="지번→도로명"
         android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network"
         android:allowBackup="false"
         android:theme="@style/AppTheme">
         <activity android:name=".MainActivity" android:exported="true"

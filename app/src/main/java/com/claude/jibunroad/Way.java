@@ -9,6 +9,7 @@ import android.graphics.Point;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 
 import org.osmdroid.config.Configuration;
 import org.osmdroid.util.GeoPoint;
@@ -98,7 +99,7 @@ final class Way extends Overlay {
             String url = String.format(Locale.US, "https://routing.openstreetmap.de/routed-car/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=polyline&steps=false", fromLon, fromLat, gLon, gLat);
             io.execute(() -> {
                 RoadPath p = null;
-                try { p = RoadPath.parse(get(url)); } catch (Exception ignored) { }
+                try { p = RoadPath.parse(get(url)); } catch (Exception e) { Log.w("JRTEST", "경로 실패: " + e); }
                 RoadPath got = p;
                 main.post(() -> {
                     if (my != seq) return;

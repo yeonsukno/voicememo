@@ -155,7 +155,9 @@ public class MapActivity extends Activity {
 
         way = new Way(this, this::wayChanged);
         drive = new Drive(this, map);
-        wayCredit = Ui.text(this, "경로 © FOSSGIS · OSRM", 10, Ui.INK, false);
+        wayCredit = Ui.text(this, "경로 © FOSSGIS · OSRM · 지도 고치기", 10, Ui.INK, false);
+        wayCredit.setBackgroundColor(0x99FFFFFF);
+        wayCredit.setOnClickListener(v -> go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/fixthemap"))));
         wayCredit.setVisibility(View.GONE);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         cl.setMargins(Ui.dp(this, 4), 0, 0, Ui.dp(this, 20));
