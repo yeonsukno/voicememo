@@ -23,6 +23,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.view.View;
@@ -69,7 +70,9 @@ public class MapActivity extends Activity {
     private LinearLayout card;
     private Store.Item open;
     private boolean fitted, satellite;
-    private ImageView satButton;
+    private ImageView satButton, hereButton, compass;
+    private LinearLayout bar, nav;
+    Drive drive;
     private TilesOverlay labels;
     private MapTileProviderBasic labelTiles;
     private Runnable afterPermission;
@@ -88,21 +91,41 @@ public class MapActivity extends Activity {
         super.onResume();
         map.onResume();
         if (me != null) me.enableMyLocation();
+        drive.listen();
         Locator.onChange = this::refresh;
         Locator.locatePending(this);
         refresh();
     }
     @Override protected void onPause() {
         super.onPause();
+        drive.deaf();
         if (me != null) me.disableMyLocation();
         map.onPause();
         Locator.onChange = null;
     }
     @Override protected void onDestroy() {
+        drive.close();
         map.onDetach();
         if (labelTiles != null) labelTiles.detach();
         work.shutdown();
         super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (open != null) hideCard();
+        else if (drive.on) drive.stop();
+        else super.onBackPressed();
+    }
+    /** 주행 모드에서는 검색창과 아래 메뉴를 감춰 지도를 넓게 쓴다 */
+    void driveChanged() {
+        bar.setVisibility(drive.on ? View.GONE : View.VISIBLE);
+        nav.setVisibility(drive.on ? View.GONE : View.VISIBLE);
+        hereButton.setColorFilter(drive.following() ? Ui.BLUE : Ui.INK);
+        hereButton.setContentDescription(!drive.on ? "내 위치" : drive.following() ? "주행 모드 끄기" : "다시 따라가기");
+        compass.setVisibility(drive.on ? View.VISIBLE : View.GONE);
+        compass.setColorFilter(drive.isHeadingUp() ? Ui.BLUE : Ui.INK);
+        compass.setContentDescription(drive.isHeadingUp() ? "북쪽을 위로" : "진행 방향을 위로");
+        refresh();
     }
 
     private void buildUi() {
@@ -126,12 +149,14 @@ public class MapActivity extends Activity {
         map.getController().setCenter(new GeoPoint(37.49, 127.49));
         area.addView(map, new FrameLayout.LayoutParams(-1, -1));
 
+        drive = new Drive(this, map);
+
         // 위: 검색창과 남은 개수
         LinearLayout top = Ui.column(this);
         top.setClipToPadding(false);
         int g = Ui.dp(this, 10);
         top.setPadding(g, Ui.dp(this, 8), g, g);
-        LinearLayout bar = Ui.row(this);
+        bar = Ui.row(this);
         bar.setBackground(Ui.box(this, Color.WHITE, 0x22000000, 12));
         bar.setElevation(Ui.dp(this, 4));
         LinearLayout search = Ui.row(this);
@@ -147,6 +172,7 @@ public class MapActivity extends Activity {
         bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(Ui.plain(this, R.drawable.ic_mic, "음성으로 추가", Ui.BLUE, v -> Ui.listen(this, REQ_VOICE)));
         top.addView(bar);
+        top.addView(drive.banner, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout under = Ui.row(this);
         under.setGravity(Gravity.TOP);
         under.setClipChildren(false);
@@ -168,10 +194,14 @@ public class MapActivity extends Activity {
         LinearLayout side = Ui.column(this);
         side.setClipToPadding(false);
         side.setPadding(g, g, g, g);
-        side.addView(Ui.round(this, R.drawable.ic_fit, "전체 보기", v -> fit()));
-        ImageView here = Ui.round(this, R.drawable.ic_here, "내 위치", v -> myLocation());
-        ((LinearLayout.LayoutParams) here.getLayoutParams()).topMargin = Ui.dp(this, 8);
-        side.addView(here);
+        side.addView(Ui.round(this, R.drawable.ic_fit, "전체 보기", v -> { drive.pause(); map.setMapOrientation(0); fit(); }));
+        compass = Ui.round(this, R.drawable.ic_compass, "북쪽을 위로", v -> drive.turnHeading());
+        compass.setVisibility(View.GONE);
+        side.addView(compass, 0);
+        ((LinearLayout.LayoutParams) compass.getLayoutParams()).bottomMargin = Ui.dp(this, 8);
+        hereButton = Ui.round(this, R.drawable.ic_here, "내 위치", v -> myLocation());
+        ((LinearLayout.LayoutParams) hereButton.getLayoutParams()).topMargin = Ui.dp(this, 8);
+        side.addView(hereButton);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
         sl.gravity = Gravity.END;
         bottom.addView(side, sl);
@@ -200,7 +230,7 @@ public class MapActivity extends Activity {
         View edge = new View(this);
         edge.setBackgroundColor(0xFFE4E9EE);
         root.addView(edge, new LinearLayout.LayoutParams(-1, 1));
-        LinearLayout nav = Ui.equal(this,
+        nav = Ui.equal(this,
             Ui.menu(this, R.drawable.ic_list, "목록", "배송 목록", false, v -> showList()),
             Ui.menu(this, R.drawable.ic_route, "순서", "배송 순서", false, v -> planRoute()),
             Ui.menu(this, R.drawable.ic_scan, "스캔", "송장 스캔", true, v -> startActivity(new Intent(this, ScanActivity.class))),
@@ -231,7 +261,7 @@ public class MapActivity extends Activity {
             way.setInfoWindow(null);
             map.getOverlays().add(way);
         }
-        if (me != null) map.getOverlays().add(me);
+        if (me != null && !drive.on) map.getOverlays().add(me);
         // 다음에 갈 핀이 맨 위에 보이게 뒤 순서부터 그린다
         List<Store.Item> draw = new ArrayList<>(all);
         draw.removeAll(route);
@@ -260,10 +290,11 @@ public class MapActivity extends Activity {
             });
             map.getOverlays().add(m);
         }
+        if (drive.on) { map.getOverlays().add(drive.overlay()); drive.show(); }
         if (open != null && !Store.has(open)) hideCard();
         else if (open != null) showCard(open);
         map.invalidate();
-        if (!fitted && !all.isEmpty()) map.post(this::fit);
+        if (!fitted && !drive.on && !all.isEmpty()) map.post(this::fit);
     }
     private Bitmap pin(Store.Item x, int rank) {
         String s = (rank > 0 ? rank + "번 · " : "") + x.number + (x.count > 1 ? " ×" + x.count : "");
@@ -315,14 +346,20 @@ public class MapActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
             return;
         }
-        if (me == null) { addMe(); refresh(); }
-        if (me.getMyLocation() != null) {
-            if (map.getZoomLevelDouble() < 16) map.getController().setZoom(16.0);
-            map.getController().animateTo(me.getMyLocation());
-        } else {
-            toast("위치를 찾는 중이에요");
-            me.runOnFirstFix(() -> runOnUiThread(() -> { if (!isDestroyed() && me.getMyLocation() != null) map.getController().animateTo(me.getMyLocation()); }));
+        if (drive.on) {
+            if (drive.following()) drive.stop(); else drive.resume();
+            return;
         }
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null || !lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            new AlertDialog.Builder(this).setTitle("위치가 꺼져 있어요").setMessage("폰의 위치(GPS)를 켜야 주행 모드를 쓸 수 있어요.")
+                .setPositiveButton("위치 설정 열기", (d, w) -> go(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                .setNegativeButton("닫기", null).show();
+            return;
+        }
+        if (me == null) addMe();
+        hideCard();
+        drive.start();
     }
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
@@ -500,12 +537,13 @@ public class MapActivity extends Activity {
     private void goTo(Store.Item x) {
         showCard(x);
         if (!x.onMap()) return;
+        if (drive.on) { drive.pause(); map.setMapOrientation(0); }
         if (map.getZoomLevelDouble() < 16) map.getController().setZoom(16.0);
         map.getController().animateTo(new GeoPoint(x.lat, x.lon));
     }
 
     // ---------- 핀 카드 ----------
-    private void showCard(Store.Item x) {
+    void showCard(Store.Item x) {
         open = x;
         card.removeAllViews();
         List<Store.Item> route = Store.route(this);
@@ -543,7 +581,7 @@ public class MapActivity extends Activity {
         hideCard();
         refresh();
         List<Store.Item> left = Store.route(this);
-        if (routed && !left.isEmpty()) goTo(left.get(0));
+        if (routed && !left.isEmpty() && !drive.on) goTo(left.get(0));   // 주행 중에는 위쪽 안내가 다음 곳으로 바뀐다
         undo.setText("배송완료 · " + x.address.substring(x.address.lastIndexOf(' ', Math.max(0, x.address.lastIndexOf(' ') - 1)) + 1) + "   되돌리기");
         undo.setVisibility(View.VISIBLE);
         undo.setOnClickListener(v -> { Store.restore(x); hideCard(); undo.setVisibility(View.GONE); refresh(); });

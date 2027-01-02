@@ -207,6 +207,40 @@ public class DeviceTest {
         assertTrue(ui.wait(Until.hasObject(By.desc("위성사진 보기")), 5000));
         Thread.sleep(3000);
         shot("s3_back");
+        // 주행 모드: 먼저 가상 GPS, 다음은 움직이는 위치를 직접 넣는다
+        menu("카드 닫기");
+        menu("내 위치");
+        Log.i("JRTEST", "drive real gps " + ui.wait(Until.hasObject(By.textStartsWith("직선")), 40000));
+        Drive.testing = true;
+        Store.Item goal = Store.route(c).get(0);
+        MapActivity[] at = new MapActivity[1];
+        in.runOnMainSync(() -> {
+            for (android.app.Activity k : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) if (k instanceof MapActivity) at[0] = (MapActivity) k;
+        });
+        for (int i = 10; i >= 0; i--) {     // 남서쪽에서 북동쪽으로 다가간다
+            double off = i * 0.00012;
+            in.runOnMainSync(() -> at[0].drive.fix(goal.lat - off, goal.lon - off * 1.26, 11f, 45f));
+            Thread.sleep(1000);
+            if (i == 6) { Thread.sleep(4000); in.runOnMainSync(() -> at[0].drive.fix(goal.lat - off, goal.lon - off * 1.26, 11f, 45f)); shot("d1_drive"); }
+        }
+        shot("d2_near");
+        assertTrue(at[0].drive.following());
+        assertTrue(ui.hasObject(By.desc("배송완료")));
+        int before = Store.all(c).size();
+        menu("배송완료");
+        Thread.sleep(1500);
+        assertEquals(before - 1, Store.all(c).size());
+        menu("북쪽을 위로");
+        Thread.sleep(1500);
+        shot("d3_north");
+        menu("진행 방향을 위로");
+        ui.swipe(ui.getDisplayWidth() / 2, ui.getDisplayHeight() / 2, ui.getDisplayWidth() / 2, ui.getDisplayHeight() / 3, 20);
+        assertTrue(ui.wait(Until.hasObject(By.desc("다시 따라가기")), 4000));
+        assertTrue(ui.wait(Until.hasObject(By.desc("주행 모드 끄기")), 15000));
+        menu("주행 모드 끝내기");
+        assertTrue(ui.wait(Until.hasObject(By.desc("내 위치")), 4000));
+        Drive.testing = false;
         c.getSharedPreferences("app", 0).edit().remove("vworldKey").commit();
         c.getSharedPreferences("app", 0).edit().remove("key").commit();
         open(MainActivity.class);
